@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:video_player/video_player.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
@@ -73,6 +74,9 @@ class _MediaViewerState extends State<MediaViewer> {
   @override
   void dispose() {
     _stopSlides();
+    _hideTimer?.cancel();
+    // Statusbalk en navigatie weer tonen.
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     _pages.dispose();
     super.dispose();
   }
@@ -89,7 +93,7 @@ class _MediaViewerState extends State<MediaViewer> {
       _pages.animateToPage(next,
           duration: const Duration(milliseconds: 600), curve: Curves.easeInOut);
     });
-    setState(() => _chrome = false);
+    _setChrome(false);
   }
 
   void _stopSlides() {
@@ -245,31 +249,181 @@ class _MediaViewerState extends State<MediaViewer> {
           : null,
       body: PageView.builder(
         controller: _pages,
+        // Ingezoomd: niet wisselen van foto, zodat je kunt rondschuiven.
+        physics: _zoomed
+            ? const NeverScrollableScrollPhysics()
+            : const PageScrollPhysics(),
         itemCount: _items.length,
-        onPageChanged: (i) => setState(() => _index = i),
-        itemBuilder: (context, i) => GestureDetector(
-          onTap: () => setState(() {
-            if (_slides != null) {
-              _stopSlides();
-              _chrome = true;
-            } else {
-              _chrome = !_chrome;
-            }
-          }),
-          child: _MediaPage(
-              key: ValueKey((_items[i], _versions[_items[i]] ?? 0)),
-              item: _items[i],
-              active: i == _index),
-        ),
+        onPageChanged: (i) => setState(() {
+          _index = i;
+          _zoomed = false;
+          _playing = false;
+          _hideTimer?.cancel();
+          if (_slides == null) _setChrome(true);
+        }),
+        itemBuilder: (context, i) => _MediaPage(
+            key: ValueKey((_items[i], _versions[_items[i]] ?? 0)),
+            item: _items[i],
+            active: i == _index,
+            controls: _chrome,
+            onTap: _onTap,
+            onZoomChanged: (z) {
+              if (i == _index && z != _zoomed) setState(() => _zoomed = z);
+            },
+            onPlayingChanged: (playing) {
+              if (i == _index) _onPlaying(playing);
+            }),
+      ),
+    );
+  }
+
+  // --- Bediening tonen/verbergen ----------------------------------------------
+
+  bool _zoomed = false;
+  bool _playing = false;
+  Timer? _hideTimer;
+
+  void _setChrome(bool show) {
+    if (show != _chrome) setState(() => _chrome = show);
+    // Statusbalk en navigatiebalk van Android mee verbergen.
+    SystemChrome.setEnabledSystemUIMode(
+        show ? SystemUiMode.edgeToEdge : SystemUiMode.immersiveSticky);
+  }
+
+  /// Bij een spelende video verdwijnt de bediening na 3 seconden.
+  void _scheduleHide() {
+    _hideTimer?.cancel();
+    if (!_playing) return;
+    _hideTimer = Timer(const Duration(seconds: 3), () {
+      if (mounted && _playing) _setChrome(false);
+    });
+  }
+
+  void _onTap() {
+    if (_slides != null) {
+      _stopSlides();
+      _setChrome(true);
+      return;
+    }
+    _setChrome(!_chrome);
+    if (_chrome) _scheduleHide();
+  }
+
+  void _onPlaying(bool playing) {
+    if (playing == _playing) return;
+    _playing = playing;
+    if (playing) {
+      _scheduleHide();
+    } else {
+      _hideTimer?.cancel();
+      _setChrome(true);
+    }
+  }
+}
+
+/// Inzoomen met twee vingers of dubbeltikken (op de plek waar je tikt).
+/// Ingezoomd kun je rondschuiven; uitgezoomd veeg je naar de volgende foto.
+class _ZoomView extends StatefulWidget {
+  const _ZoomView(
+      {required this.child, required this.onTap, required this.onZoomChanged});
+  final Widget child;
+  final VoidCallback onTap;
+  final ValueChanged<bool> onZoomChanged;
+
+  @override
+  State<_ZoomView> createState() => _ZoomViewState();
+}
+
+class _ZoomViewState extends State<_ZoomView>
+    with SingleTickerProviderStateMixin {
+  final _t = TransformationController();
+  late final AnimationController _anim = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 220));
+  Animation<Matrix4>? _tween;
+  Offset _tapAt = Offset.zero;
+  bool _zoomed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _anim.addListener(() {
+      final t = _tween;
+      if (t != null) _t.value = t.value;
+    });
+    _t.addListener(_check);
+  }
+
+  @override
+  void dispose() {
+    _t.removeListener(_check);
+    _anim.dispose();
+    _t.dispose();
+    super.dispose();
+  }
+
+  void _check() {
+    final z = _t.value.getMaxScaleOnAxis() > 1.01;
+    if (z != _zoomed) {
+      setState(() => _zoomed = z);
+      widget.onZoomChanged(z);
+    }
+  }
+
+  void _animateTo(Matrix4 target) {
+    _tween = Matrix4Tween(begin: _t.value, end: target)
+        .animate(CurvedAnimation(parent: _anim, curve: Curves.easeOut));
+    _anim.forward(from: 0);
+  }
+
+  void _doubleTap() {
+    if (_zoomed) {
+      _animateTo(Matrix4.identity());
+    } else {
+      const s = 2.5;
+      final p = _tapAt;
+      _animateTo(Matrix4.identity()
+        ..translateByDouble(-p.dx * (s - 1), -p.dy * (s - 1), 0, 1)
+        ..scaleByDouble(s, s, 1, 1));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: widget.onTap,
+      onDoubleTapDown: (d) => _tapAt = d.localPosition,
+      onDoubleTap: _doubleTap,
+      child: InteractiveViewer(
+        transformationController: _t,
+        minScale: 1,
+        maxScale: 8,
+        // Uitgezoomd geen schuiven, zodat vegen naar de volgende foto werkt.
+        panEnabled: _zoomed,
+        child: SizedBox.expand(child: widget.child),
       ),
     );
   }
 }
 
 class _MediaPage extends StatefulWidget {
-  const _MediaPage({super.key, required this.item, required this.active});
+  const _MediaPage({
+    super.key,
+    required this.item,
+    required this.active,
+    required this.controls,
+    required this.onTap,
+    required this.onZoomChanged,
+    required this.onPlayingChanged,
+  });
   final MediaItem item;
   final bool active;
+
+  /// Videobediening tonen.
+  final bool controls;
+  final VoidCallback onTap;
+  final ValueChanged<bool> onZoomChanged;
+  final ValueChanged<bool> onPlayingChanged;
 
   @override
   State<_MediaPage> createState() => _MediaPageState();
@@ -286,6 +440,16 @@ class _MediaPageState extends State<_MediaPage> {
     super.dispose();
   }
 
+  Widget _videoView({File? file, Uri? url}) => _VideoView(
+        file: file,
+        url: url,
+        active: widget.active,
+        controls: widget.controls,
+        onTap: widget.onTap,
+        onZoomChanged: widget.onZoomChanged,
+        onPlayingChanged: widget.onPlayingChanged,
+      );
+
   @override
   Widget build(BuildContext context) {
     final stream = widget.item.stream;
@@ -293,7 +457,7 @@ class _MediaPageState extends State<_MediaPage> {
       return FutureBuilder<Uri>(
         future: _url ??= stream(),
         builder: (context, snap) => snap.hasData
-            ? _VideoView(url: snap.data, active: widget.active)
+            ? _videoView(url: snap.data)
             : snap.hasError
                 ? Center(
                     child: Text('Kan niet openen: ${snap.error}',
@@ -327,10 +491,11 @@ class _MediaPageState extends State<_MediaPage> {
           );
         }
         if (widget.item.isVideo) {
-          return _VideoView(file: snap.data!, active: widget.active);
+          return _videoView(file: snap.data!);
         }
-        return InteractiveViewer(
-          maxScale: 8,
+        return _ZoomView(
+          onTap: widget.onTap,
+          onZoomChanged: widget.onZoomChanged,
           child: Center(
             child: Image.file(snap.data!,
                 errorBuilder: (_, e, _) => const Icon(Icons.broken_image,
@@ -343,10 +508,24 @@ class _MediaPageState extends State<_MediaPage> {
 }
 
 class _VideoView extends StatefulWidget {
-  const _VideoView({this.file, this.url, required this.active});
+  const _VideoView({
+    this.file,
+    this.url,
+    required this.active,
+    required this.controls,
+    required this.onTap,
+    required this.onZoomChanged,
+    required this.onPlayingChanged,
+  });
   final File? file;
   final Uri? url;
   final bool active;
+
+  /// Bediening tonen (verdwijnt tijdens afspelen na een paar seconden).
+  final bool controls;
+  final VoidCallback onTap;
+  final ValueChanged<bool> onZoomChanged;
+  final ValueChanged<bool> onPlayingChanged;
 
   @override
   State<_VideoView> createState() => _VideoViewState();
@@ -357,6 +536,7 @@ class _VideoViewState extends State<_VideoView> {
       ? VideoPlayerController.networkUrl(widget.url!)
       : VideoPlayerController.file(widget.file!);
   String? _error;
+  bool _wasPlaying = false;
 
   @override
   void initState() {
@@ -372,7 +552,13 @@ class _VideoViewState extends State<_VideoView> {
   }
 
   void _tick() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    final playing = _c.value.isPlaying;
+    if (playing != _wasPlaying) {
+      _wasPlaying = playing;
+      widget.onPlayingChanged(playing);
+    }
+    setState(() {});
   }
 
   @override
@@ -394,6 +580,8 @@ class _VideoViewState extends State<_VideoView> {
     return d.inHours > 0 ? '${d.inHours}:$m:$s' : '$m:$s';
   }
 
+  void _toggle() => _c.value.isPlaying ? _c.pause() : _c.play();
+
   @override
   Widget build(BuildContext context) {
     if (_error != null) {
@@ -408,36 +596,68 @@ class _VideoViewState extends State<_VideoView> {
     }
     final pos = v.position;
     final dur = v.duration;
-    return Stack(children: [
-      Center(
-          child: AspectRatio(aspectRatio: v.aspectRatio, child: VideoPlayer(_c))),
+    final show = widget.controls || !v.isPlaying;
+    return Stack(fit: StackFit.expand, children: [
+      _ZoomView(
+        onTap: widget.onTap,
+        onZoomChanged: widget.onZoomChanged,
+        child: Center(
+            child: AspectRatio(
+                aspectRatio: v.aspectRatio, child: VideoPlayer(_c))),
+      ),
+      // Grote afspeelknop in het midden.
+      IgnorePointer(
+        ignoring: !show,
+        child: AnimatedOpacity(
+          opacity: show ? 1 : 0,
+          duration: const Duration(milliseconds: 200),
+          child: Center(
+            child: IconButton(
+              iconSize: 64,
+              color: Colors.white,
+              style: IconButton.styleFrom(backgroundColor: Colors.black38),
+              icon: Icon(v.isPlaying ? Icons.pause : Icons.play_arrow),
+              onPressed: _toggle,
+            ),
+          ),
+        ),
+      ),
       Positioned(
         left: 0,
         right: 0,
         bottom: 0,
-        child: SafeArea(
-          child: Container(
-            color: Colors.black45,
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Row(children: [
-              IconButton(
-                color: Colors.white,
-                icon: Icon(v.isPlaying ? Icons.pause : Icons.play_arrow),
-                onPressed: () => v.isPlaying ? _c.pause() : _c.play(),
+        child: IgnorePointer(
+          ignoring: !show,
+          child: AnimatedOpacity(
+            opacity: show ? 1 : 0,
+            duration: const Duration(milliseconds: 200),
+            child: SafeArea(
+              child: Container(
+                color: Colors.black45,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Row(children: [
+                  IconButton(
+                    color: Colors.white,
+                    icon: Icon(v.isPlaying ? Icons.pause : Icons.play_arrow),
+                    onPressed: _toggle,
+                  ),
+                  Text(_fmt(pos), style: const TextStyle(color: Colors.white)),
+                  Expanded(
+                    child: Slider(
+                      value: pos.inMilliseconds
+                          .clamp(0, dur.inMilliseconds)
+                          .toDouble(),
+                      max: dur.inMilliseconds
+                          .toDouble()
+                          .clamp(1, double.infinity),
+                      onChanged: (x) =>
+                          _c.seekTo(Duration(milliseconds: x.round())),
+                    ),
+                  ),
+                  Text(_fmt(dur), style: const TextStyle(color: Colors.white)),
+                ]),
               ),
-              Text(_fmt(pos), style: const TextStyle(color: Colors.white)),
-              Expanded(
-                child: Slider(
-                  value: pos.inMilliseconds
-                      .clamp(0, dur.inMilliseconds)
-                      .toDouble(),
-                  max: dur.inMilliseconds.toDouble().clamp(1, double.infinity),
-                  onChanged: (x) =>
-                      _c.seekTo(Duration(milliseconds: x.round())),
-                ),
-              ),
-              Text(_fmt(dur), style: const TextStyle(color: Colors.white)),
-            ]),
+            ),
           ),
         ),
       ),
