@@ -1,0 +1,346 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:cryptography/cryptography.dart';
+import 'package:cryptography/dart.dart';
+import 'package:path/path.dart' as p;
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../crypto/vault_crypto.dart';
+import '../crypto/vault_manager.dart';
+
+/// Een downloadbaar bestand achter een link.
+class MediaLink {
+  MediaLink(this.url, {this.kind = 'bestand', this.name});
+  final Uri url;
+
+  /// 'video', 'foto' of 'bestand'.
+  final String kind;
+  final String? name;
+}
+
+/// Resultaat van een download.
+class DownloadResult {
+  DownloadResult(this.file, this.name, this.bytes, {this.duplicateOf});
+
+  /// Opgeslagen bestand (null bij een dubbele download).
+  final File? file;
+  final String name;
+  final int bytes;
+
+  /// Bij een dubbele download: wanneer hetzelfde bestand eerder binnenkwam.
+  final DateTime? duplicateOf;
+  bool get duplicate => duplicateOf != null;
+}
+
+/// Downloadt foto's en video's van een link, ook van webpagina's zoals
+/// openbare Instagram-berichten (via de metagegevens van de pagina).
+///
+/// Naar een kluis wordt tijdens het downloaden versleuteld: er komt geen
+/// onversleutelde kopie op schijf. Dubbele downloads worden herkend aan de
+/// link én aan de inhoud (SHA-256). De geschiedenis bewaart alleen hashes,
+/// geen links of bestandsnamen.
+class Downloader {
+  Downloader({HttpClient? client}) : _http = client ?? HttpClient() {
+    _http
+      ..connectionTimeout = const Duration(seconds: 20)
+      ..userAgent = _ua;
+  }
+
+  final HttpClient _http;
+  static const _ua =
+      'Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 '
+      '(KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36';
+  static const _historyKey = 'downloader.geschiedenis';
+  static const _maxPage = 4 * 1024 * 1024;
+
+  // --- Geschiedenis (alleen hashes) -----------------------------------------
+
+  static String _sha(List<int> b) => const DartSha256()
+      .hashSync(b)
+      .bytes
+      .map((x) => x.toRadixString(16).padLeft(2, '0'))
+      .join();
+
+  /// Link zonder volg- en trackinggegevens, zodat dezelfde post met een
+  /// andere `?igsh=…` als dezelfde wordt herkend.
+  static String normalize(Uri u) {
+    final keep = Map.of(u.queryParameters)
+      ..removeWhere((k, _) =>
+          k.startsWith('utm_') || k == 'igsh' || k == 'igshid' || k == 'si' ||
+          k == 'fbclid' || k == 'ref');
+    var path = u.path;
+    if (path.endsWith('/') && path.length > 1) {
+      path = path.substring(0, path.length - 1);
+    }
+    return Uri(
+            scheme: u.scheme,
+            host: u.host.replaceFirst(RegExp(r'^(www|m)\.'), ''),
+            path: path,
+            queryParameters: keep.isEmpty ? null : keep)
+        .toString();
+  }
+
+  static Future<Map<String, int>> _history() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_historyKey);
+    if (raw == null) return {};
+    return (jsonDecode(raw) as Map<String, dynamic>).map((k, v) => MapEntry(k, v as int));
+  }
+
+  static Future<void> _remember(List<String> hashes) async {
+    final h = await _history();
+    final now = DateTime.now().millisecondsSinceEpoch;
+    for (final x in hashes) {
+      h[x] = now;
+    }
+    // Hooguit 5000 onthouden.
+    if (h.length > 5000) {
+      final sorted = h.entries.toList()..sort((a, b) => a.value.compareTo(b.value));
+      for (final e in sorted.take(h.length - 5000)) {
+        h.remove(e.key);
+      }
+    }
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_historyKey, jsonEncode(h));
+  }
+
+  /// Wanneer deze link al eens is gedownload (of null).
+  static Future<DateTime?> seenLink(Uri url) async {
+    final t = (await _history())['l:${_sha(utf8.encode(normalize(url)))}'];
+    return t == null ? null : DateTime.fromMillisecondsSinceEpoch(t);
+  }
+
+  static Future<void> clearHistory() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_historyKey);
+  }
+
+  // --- Link herkennen ---------------------------------------------------------
+
+  /// Eerste http(s)-link in gedeelde tekst.
+  static Uri? findUrl(String text) {
+    final m = RegExp(r'https?://[^\s<>"]+').firstMatch(text);
+    return m == null ? null : Uri.tryParse(m.group(0)!);
+  }
+
+  static bool _isMedia(String? contentType) {
+    final c = (contentType ?? '').toLowerCase();
+    return c.startsWith('video/') || c.startsWith('image/') || c.startsWith('audio/');
+  }
+
+  Future<HttpClientResponse> _get(Uri url) async {
+    final req = await _http.getUrl(url);
+    req.followRedirects = true;
+    req.headers.set(HttpHeaders.acceptHeader, '*/*');
+    return req.close();
+  }
+
+  /// Wat er achter [url] te downloaden valt: het bestand zelf, of de foto's
+  /// en video's die een webpagina aankondigt.
+  Future<List<MediaLink>> resolve(Uri url) async {
+    final res = await _get(url);
+    if (res.statusCode >= 400) {
+      await res.drain<void>();
+      throw HttpException('Server antwoordt ${res.statusCode}', uri: url);
+    }
+    final type = res.headers.contentType?.mimeType;
+    if (_isMedia(type) || !(type ?? '').contains('html')) {
+      await res.drain<void>();
+      return [MediaLink(url, kind: _kindOf(type))];
+    }
+    final html = await _readText(res);
+    var found = parseHtml(html, url);
+    // Instagram: de "embed"-pagina bevat de media vaak nog wel zonder inloggen.
+    if (found.isEmpty && _isInstagramPost(url)) {
+      final embed = url.replace(
+          path: '${url.path.endsWith('/') ? url.path : '${url.path}/'}embed/captioned/',
+          query: '');
+      try {
+        final r = await _get(embed);
+        if (r.statusCode < 400) found = parseHtml(await _readText(r), embed);
+      } catch (_) {}
+    }
+    if (found.isEmpty) {
+      throw StateError(_isInstagramPost(url)
+          ? 'Geen foto of video gevonden. Werkt alleen met openbare berichten; '
+              'Instagram vraagt voor privéaccounts om in te loggen.'
+          : 'Geen foto of video gevonden op deze pagina');
+    }
+    return found;
+  }
+
+  static bool _isInstagramPost(Uri u) =>
+      u.host.contains('instagram.com') &&
+      RegExp(r'^/(p|reel|reels|tv)/').hasMatch(u.path);
+
+  static String _kindOf(String? type) {
+    final t = (type ?? '').toLowerCase();
+    if (t.startsWith('video/')) return 'video';
+    if (t.startsWith('image/')) return 'foto';
+    return 'bestand';
+  }
+
+  Future<String> _readText(HttpClientResponse res) async {
+    final b = BytesBuilder(copy: false);
+    await for (final c in res) {
+      b.add(c);
+      if (b.length > _maxPage) break;
+    }
+    return utf8.decode(b.takeBytes(), allowMalformed: true);
+  }
+
+  static String _unescape(String s) => s
+      .replaceAll(r'\/', '/')
+      .replaceAllMapped(RegExp(r'\\u([0-9a-fA-F]{4})'),
+          (m) => String.fromCharCode(int.parse(m.group(1)!, radix: 16)))
+      .replaceAll('&amp;', '&')
+      .replaceAll('&quot;', '"')
+      .replaceAll('&#039;', "'");
+
+  /// Media uit een HTML-pagina: Open Graph / Twitter-metatags, video-tags en
+  /// (Instagram) `video_url`/`display_url` in de ingebedde gegevens.
+  static List<MediaLink> parseHtml(String html, Uri base) {
+    final videos = <String>[];
+    final images = <String>[];
+    void add(List<String> to, String? raw) {
+      if (raw == null || raw.isEmpty) return;
+      final u = base.resolve(_unescape(raw.trim())).toString();
+      if (u.startsWith('http') && !to.contains(u)) to.add(u);
+    }
+
+    final meta = RegExp(
+        r'''<meta[^>]+(?:property|name)\s*=\s*["']([^"']+)["'][^>]*content\s*=\s*["']([^"']*)["']|<meta[^>]+content\s*=\s*["']([^"']*)["'][^>]*(?:property|name)\s*=\s*["']([^"']+)["']''',
+        caseSensitive: false);
+    for (final m in meta.allMatches(html)) {
+      final key = (m.group(1) ?? m.group(4) ?? '').toLowerCase();
+      final value = m.group(2) ?? m.group(3);
+      if (key == 'og:video' ||
+          key == 'og:video:url' ||
+          key == 'og:video:secure_url' ||
+          key == 'twitter:player:stream') {
+        add(videos, value);
+      } else if (key == 'og:image' ||
+          key == 'og:image:url' ||
+          key == 'og:image:secure_url' ||
+          key == 'twitter:image') {
+        add(images, value);
+      }
+    }
+    for (final m in RegExp(r'''<(?:video|source)[^>]+src\s*=\s*["']([^"']+)["']''',
+            caseSensitive: false)
+        .allMatches(html)) {
+      add(videos, m.group(1));
+    }
+    for (final m in RegExp(r'"video_url"\s*:\s*"([^"]+)"').allMatches(html)) {
+      add(videos, m.group(1));
+    }
+    for (final m in RegExp(r'"display_url"\s*:\s*"([^"]+)"').allMatches(html)) {
+      add(images, m.group(1));
+    }
+    for (final m in RegExp(r'''class="EmbeddedMediaImage"[^>]*src="([^"]+)"''')
+        .allMatches(html)) {
+      add(images, m.group(1));
+    }
+    // Video's eerst; bij een video is de afbeelding meestal alleen de voorvertoning.
+    return [
+      for (final v in videos) MediaLink(Uri.parse(v), kind: 'video'),
+      if (videos.isEmpty)
+        for (final i in images) MediaLink(Uri.parse(i), kind: 'foto'),
+    ];
+  }
+
+  // --- Downloaden --------------------------------------------------------------
+
+  static const _extFor = {
+    'video/mp4': '.mp4',
+    'video/webm': '.webm',
+    'video/quicktime': '.mov',
+    'image/jpeg': '.jpg',
+    'image/png': '.png',
+    'image/webp': '.webp',
+    'image/gif': '.gif',
+    'image/heic': '.heic',
+    'audio/mpeg': '.mp3',
+    'audio/mp4': '.m4a',
+  };
+
+  static String _fileName(Uri url, HttpClientResponse res, String kind) {
+    var name = '';
+    final cd = res.headers.value('content-disposition');
+    final m = cd == null
+        ? null
+        : RegExp(r'''filename\*?=(?:UTF-8'')?["']?([^"';]+)''').firstMatch(cd);
+    if (m != null) name = Uri.decodeComponent(m.group(1)!);
+    if (name.isEmpty && url.pathSegments.isNotEmpty) {
+      name = url.pathSegments.lastWhere((s) => s.isNotEmpty, orElse: () => '');
+    }
+    name = name.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
+    final type = res.headers.contentType?.mimeType.toLowerCase();
+    final ext = _extFor[type];
+    if (name.isEmpty || !name.contains('.')) {
+      final stamp = DateTime.now().toIso8601String().substring(0, 19).replaceAll(':', '-');
+      name = '${kind == 'video' ? 'video' : kind == 'foto' ? 'foto' : 'download'}_$stamp${ext ?? ''}';
+    }
+    if (name.length > 120) {
+      final e = p.extension(name);
+      name = '${name.substring(0, 120 - e.length)}$e';
+    }
+    return name;
+  }
+
+  /// Downloadt [link] naar [targetDir]. Met [key] (een kluis) wordt tijdens
+  /// het downloaden versleuteld. Hetzelfde bestand twee keer wordt
+  /// herkend en niet opnieuw opgeslagen. [page] is de oorspronkelijke link
+  /// (bijv. het Instagram-bericht) voor de dubbel-controle.
+  Future<DownloadResult> download(MediaLink link, String targetDir,
+      {SecretKey? key, Uri? page, void Function(int got, int? total)? onProgress}) async {
+    final res = await _get(link.url);
+    if (res.statusCode >= 400) {
+      await res.drain<void>();
+      throw HttpException('Server antwoordt ${res.statusCode}', uri: link.url);
+    }
+    final name = _fileName(link.url, res, link.kind);
+    final total = res.contentLength >= 0 ? res.contentLength : null;
+    await Directory(targetDir).create(recursive: true);
+    final target = VaultManager.uniqueFile(targetDir, name, encryptWith: key);
+    final part = File('${target.path}.part');
+    final hash = const DartSha256().newHashSink();
+    var got = 0;
+    final plain = res.map((chunk) {
+      hash.add(chunk);
+      got += chunk.length;
+      onProgress?.call(got, total);
+      return chunk;
+    });
+    final sink = part.openWrite();
+    try {
+      await sink.addStream(
+          key == null ? plain : VaultCrypto.encryptStream(plain, key));
+      await sink.close();
+    } catch (_) {
+      await sink.close().catchError((_) {});
+      if (await part.exists()) await part.delete();
+      rethrow;
+    }
+    hash.close();
+    final contentHash = 'c:${hash.hashSync().bytes.map((x) => x.toRadixString(16).padLeft(2, '0')).join()}';
+    final seen = (await _history())[contentHash];
+    if (seen != null) {
+      await part.delete();
+      return DownloadResult(null, name, got,
+          duplicateOf: DateTime.fromMillisecondsSinceEpoch(seen));
+    }
+    await part.rename(target.path);
+    await _remember([
+      contentHash,
+      'l:${_sha(utf8.encode(normalize(link.url)))}',
+      if (page != null) 'l:${_sha(utf8.encode(normalize(page)))}',
+    ]);
+    return DownloadResult(target, name, got);
+  }
+
+  void close() => _http.close(force: true);
+}

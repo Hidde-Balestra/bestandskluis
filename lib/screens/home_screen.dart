@@ -14,6 +14,7 @@ import 'browser_screen.dart';
 import 'ftp_screen.dart';
 import 'gallery_screen.dart';
 import 'settings_screen.dart';
+import 'downloader_screen.dart';
 import 'share_target_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -149,6 +150,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         await services.ftp.stop();
       case OpenVault():
         await _openVault();
+      case SharedText(:final text):
+        setState(() => _tab = 0);
+        await openDownloader(context, text: text);
     }
   }
 

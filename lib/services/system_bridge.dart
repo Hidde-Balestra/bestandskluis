@@ -14,6 +14,7 @@ sealed class Incoming {
       'ftp' => FtpLink(raw['url'] as String),
       'stopFtp' => const StopFtp(),
       'openKluis' => const OpenVault(),
+      'tekst' => SharedText(raw['tekst'] as String? ?? ''),
       _ => null,
     };
   }
@@ -39,6 +40,12 @@ class StopFtp extends Incoming {
 /// "Kluis openen" in de widget.
 class OpenVault extends Incoming {
   const OpenVault();
+}
+
+/// Gedeelde tekst, bijv. een link uit Instagram (gaat naar de downloader).
+class SharedText extends Incoming {
+  const SharedText(this.text);
+  final String text;
 }
 
 /// Verbinding met de Android-kant (MainActivity / FtpService).
@@ -121,6 +128,18 @@ class SystemBridge {
   /// met het scherm naar beneden wordt gelegd.
   static Future<void> setLockTriggers({required bool screenOff, required bool faceDown}) =>
       _call('vergrendelInstellingen', {'schermUit': screenOff, 'omdraaien': faceDown});
+
+  /// Diagnose van biometrie in dit Android-profiel (zie MainActivity).
+  static Future<Map<String, Object?>> biometricStatus() async {
+    try {
+      final r = await _ch.invokeMapMethod<String, Object?>('biometrieStatus');
+      return r ?? {};
+    } on MissingPluginException {
+      return {};
+    } on PlatformException {
+      return {};
+    }
+  }
 
   /// App naar de achtergrond in plaats van afsluiten.
   static Future<void> moveToBack() => _call('naarAchtergrond');

@@ -19,6 +19,7 @@ import '../widgets/encrypted_thumb.dart';
 import '../widgets/media_items.dart';
 import '../widgets/vault_dialogs.dart';
 import '../widgets/vault_unlock.dart';
+import 'downloader_screen.dart';
 import 'media_viewer.dart';
 import 'text_editor_screen.dart';
 import 'tools_screens.dart';
@@ -673,11 +674,21 @@ class _BrowserScreenState extends State<BrowserScreen> {
     }
     if (_dir == null) {
       if (_defaultVaultParent == null) return null;
-      return FloatingActionButton.extended(
-        onPressed: () => _newVault(),
-        icon: const Icon(Icons.enhanced_encryption_outlined),
-        label: const Text('Nieuwe kluis'),
-      );
+      return Row(mainAxisSize: MainAxisSize.min, children: [
+        FloatingActionButton.extended(
+          heroTag: 'downloaden',
+          onPressed: () => openDownloader(context),
+          icon: const Icon(Icons.download),
+          label: const Text('Downloaden'),
+        ),
+        const SizedBox(width: 12),
+        FloatingActionButton.extended(
+          heroTag: 'nieuweKluis',
+          onPressed: () => _newVault(),
+          icon: const Icon(Icons.enhanced_encryption_outlined),
+          label: const Text('Nieuwe kluis'),
+        ),
+      ]);
     }
     if (services.clipboard.isNotEmpty) {
       return FloatingActionButton.extended(

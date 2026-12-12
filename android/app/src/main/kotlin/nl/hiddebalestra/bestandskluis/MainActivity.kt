@@ -45,6 +45,7 @@ class MainActivity : FlutterFragmentActivity(), SensorEventListener {
                     updateSensor()
                     result.success(null)
                 }
+                "biometrieStatus" -> result.success(biometricStatus())
                 "widgetBijwerken" -> {
                     VaultWidget.refresh(this)
                     result.success(null)
@@ -82,6 +83,37 @@ class MainActivity : FlutterFragmentActivity(), SensorEventListener {
                 else -> result.notImplemented()
             }
         }
+    }
+
+    // --- Diagnose vingerafdruk (ook in een privéruimte / tweede profiel) -----
+
+    private fun biometricStatus(): Map<String, Any?> {
+        val out = mutableMapOf<String, Any?>(
+            "sdk" to Build.VERSION.SDK_INT,
+            "gebruiker" to (android.os.Process.myUserHandle().hashCode()),
+        )
+        if (Build.VERSION.SDK_INT >= 30) {
+            try {
+                val um = getSystemService(Context.USER_SERVICE) as android.os.UserManager
+                out["privéruimte"] = try {
+                    um.javaClass.getMethod("isPrivateProfile").invoke(um) as? Boolean
+                } catch (_: Throwable) {
+                    null
+                }
+                out["profiel"] = um.isProfile
+            } catch (_: Throwable) {
+            }
+        }
+        if (Build.VERSION.SDK_INT >= 30) {
+            val bm = getSystemService(android.hardware.biometrics.BiometricManager::class.java)
+            val strong = android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG
+            val weak = android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_WEAK
+            out["sterk"] = bm?.canAuthenticate(strong)
+            out["zwak"] = bm?.canAuthenticate(weak)
+        }
+        val km = getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
+        out["schermslot"] = km.isDeviceSecure
+        return out
     }
 
     // --- Vergrendelen bij scherm uit / omdraaien ----------------------------
@@ -196,7 +228,9 @@ class MainActivity : FlutterFragmentActivity(), SensorEventListener {
             Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE -> {
                 val uris = sharedUris(intent)
                 if (uris.isEmpty()) {
-                    done(null)
+                    // Gedeelde tekst (bijv. een Instagram-link): naar de downloader.
+                    val text = intent.getStringExtra(Intent.EXTRA_TEXT)
+                    done(if (text.isNullOrBlank()) null else mapOf("soort" to "tekst", "tekst" to text))
                     return
                 }
                 // Kopiëren kan even duren: niet op de hoofdthread.

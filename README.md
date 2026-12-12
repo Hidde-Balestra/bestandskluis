@@ -19,6 +19,7 @@ Android-app (Flutter) die een bestandsbeheerder, foto- en videogalerij, FTP(S)-s
 - Kopiëren, knippen/plakken, hernoemen, verwijderen, nieuwe map, delen
 - **Zip**: inpakken en uitpakken, ook in en uit kluizen (met bescherming tegen "zip slip")
 - Meerdere items selecteren (lang indrukken) of **alles selecteren** met de knop bovenin
+- **Downloader**: foto's en video's van een link (bijv. een openbaar Instagram-bericht) downloaden, ook via *Delen → Bestandskluis*; naar Downloads of direct versleuteld in een kluis; dubbele downloads worden herkend (op link en inhoud; de geschiedenis bevat alleen hashes)
 - **Delen naar Bestandskluis**: in elke app *Delen → Bestandskluis* en het bestand gaat versleuteld een kluis in
 - **Prullenbak**: verwijderde bestanden blijven 30 dagen terug te zetten; items uit een kluis blijven daarbij versleuteld (in de kluis zelf)
 - **Notities**: tekstbestanden bekijken en bewerken in de app; in een kluis alleen in het geheugen ontsleuteld (*+ → Nieuwe notitie*)

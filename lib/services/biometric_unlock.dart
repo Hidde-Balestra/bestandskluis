@@ -167,6 +167,22 @@ class BiometricUnlock extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Proef: een testwaarde in de vingerafdruk-gebonden opslag zetten en weer
+  /// lezen (vraagt om de vingerafdruk). Geeft null als het werkt, anders de
+  /// foutmelding.
+  Future<String?> selfTest() async {
+    const id = 'vingerafdruk-test';
+    try {
+      await _hard.write(key: id, value: 'ok');
+      final v = await _hard.read(key: id);
+      await _hard.delete(key: id).catchError((_) {});
+      return v == 'ok' ? null : 'Testwaarde kwam niet terug';
+    } catch (e) {
+      await _hard.delete(key: id).catchError((_) {});
+      return '$e';
+    }
+  }
+
   /// Alle bewaarde kluissleutels wissen.
   Future<void> removeAll() async {
     for (final root in _modes.keys.toList()) {

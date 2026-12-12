@@ -8,6 +8,7 @@ import 'dart:io';
 
 import '../services/camera_mover.dart';
 import '../services/storage.dart';
+import '../services/system_bridge.dart';
 import 'tools_screens.dart';
 import '../services/ftp_controller.dart';
 import '../services/intruders.dart';
@@ -54,6 +55,80 @@ class _SettingsScreenState extends State<SettingsScreen> {
       showMessage(context,
           'Ingeschakeld. Een kluis werkt met je vingerafdruk nadat je hem één keer met het wachtwoord hebt ontgrendeld.');
     }
+  }
+
+  static String _biometricCode(Object? c) => switch (c) {
+        0 => 'beschikbaar',
+        11 => 'geen vingerafdruk ingesteld in dit profiel',
+        12 => 'geen vingerafdruklezer',
+        1 => 'lezer tijdelijk niet beschikbaar',
+        15 => 'beveiligingsupdate nodig',
+        -2 => 'niet ondersteund',
+        null => 'onbekend',
+        _ => 'code $c',
+      };
+
+  /// Controleert op dit toestel (en in dit profiel, bijv. de privéruimte)
+  /// of ontgrendelen met de vingerafdruk werkt.
+  Future<void> _testBiometric() async {
+    final s = await SystemBridge.biometricStatus();
+    final user = s['gebruiker'];
+    final private = s['privéruimte'];
+    final strong = s['sterk'];
+    String? hwError;
+    var appOk = false;
+    if (strong == 0) {
+      hwError = await services.biometric.selfTest();
+    }
+    if (strong != 0 || hwError != null) {
+      appOk = await services.biometric
+          .authenticate('Test: leg je vinger op de lezer');
+    }
+    if (!mounted) return;
+    final inProfile = user is int && user != 0;
+    final lines = <String>[
+      'Profiel: ${user ?? '?'}${user == 0 ? ' (hoofdprofiel)' : ''}'
+          '${private == true ? ' — privéruimte' : inProfile ? ' — apart profiel (privéruimte, tweede ruimte of werkprofiel)' : ''}',
+      'Schermvergrendeling: ${s['schermslot'] == true ? 'ja' : 'nee'}',
+      'Sterke biometrie: ${_biometricCode(strong)}',
+      if (strong == 0)
+        'Sleutel gebonden aan vingerafdruk: ${hwError == null ? 'werkt ✓' : 'mislukt ($hwError)'}',
+      if (strong != 0 || hwError != null)
+        'Vingerafdrukcontrole door de app: ${appOk ? 'werkt ✓' : 'werkt niet'}',
+    ];
+    final works = (strong == 0 && hwError == null) || appOk;
+    final advice = works
+        ? 'Ontgrendelen met je vingerafdruk werkt in dit profiel.'
+        : inProfile
+            ? 'In een privéruimte of tweede profiel heeft Android een eigen '
+                'vergrendeling. Ga naar Android-instellingen → Beveiliging en '
+                'privacy → Privéruimte → Vergrendeling en kies "Vergrendeling '
+                'van het apparaat gebruiken" of stel daar een vingerafdruk in. '
+                'Probeer het daarna opnieuw.'
+            : 'Stel een vingerafdruk in bij de Android-instellingen en probeer het opnieuw.';
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        icon: Icon(works ? Icons.check_circle : Icons.error_outline,
+            color: works ? Colors.green : Theme.of(ctx).colorScheme.error),
+        title: const Text('Vingerafdruk testen'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final l in lines)
+              Padding(
+                  padding: const EdgeInsets.only(bottom: 4), child: Text(l)),
+            const SizedBox(height: 8),
+            Text(advice, style: const TextStyle(fontWeight: FontWeight.w600)),
+          ],
+        ),
+        actions: [
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text('OK')),
+        ],
+      ),
+    );
   }
 
   Future<void> _toggleVault(String root, bool on) async {
@@ -194,6 +269,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   'vingerafdruk toe, dan is één keer het wachtwoord nodig.'),
               value: settings.biometric,
               onChanged: _toggleBiometric,
+            ),
+            ListTile(
+              leading: const Icon(Icons.fact_check_outlined),
+              title: const Text('Vingerafdruk testen'),
+              subtitle: const Text('Controleert of het werkt op dit toestel en in dit profiel (ook in de privéruimte)'),
+              onTap: _testBiometric,
             ),
             if (settings.biometric)
               for (final root in vaults)
