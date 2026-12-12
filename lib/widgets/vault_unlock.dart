@@ -105,6 +105,8 @@ Future<void> forgetBiometric(String root) => services.biometric.removeKey(root);
 /// Beschrijving van hoe een kluis met de vingerafdruk werkt.
 String biometricModeLabel(BiometricMode? mode) => switch (mode) {
       BiometricMode.hardware => 'Sleutel gebonden aan je vingerafdruk',
-      BiometricMode.app => 'Vingerafdruk gecontroleerd door de app (oudere Android)',
+      BiometricMode.credential =>
+        'Sleutel gebonden aan de schermvergrendeling van je telefoon',
+      BiometricMode.app => 'Ontgrendeling gecontroleerd door de app',
       null => 'Nog niet ingesteld',
     };

@@ -42,11 +42,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (!await bio.available()) {
       if (mounted) {
         showMessage(context,
-            'Er is geen vingerafdruk ingesteld op dit toestel. Stel die eerst in bij de Android-instellingen.');
+            'Er is geen schermvergrendeling ingesteld. Stel eerst een pincode en vingerafdruk in bij de Android-instellingen.');
       }
       return;
     }
     await settings.setBiometric(true);
+    if (!await bio.strongAvailable() && mounted) {
+      showMessage(context,
+          'Android geeft hier geen vingerafdruk aan apps (bijv. in de privéruimte). '
+          'Bestandskluis gebruikt daarom de schermvergrendeling van je telefoon.');
+    }
     // Kluizen die nu open zijn meteen aanmelden (vraagt om de vingerafdruk).
     for (final root in services.vaults.unlockedVaults.toList()) {
       await rememberForBiometric(root);
@@ -76,13 +81,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final private = s['privéruimte'];
     final strong = s['sterk'];
     String? hwError;
+    String? credError;
     var appOk = false;
     if (strong == 0) {
       hwError = await services.biometric.selfTest();
     }
+    // Zonder (werkende) vingerafdruk: de schermvergrendeling proberen.
     if (strong != 0 || hwError != null) {
-      appOk = await services.biometric
-          .authenticate('Test: leg je vinger op de lezer');
+      credError = await services.biometric.selfTestCredential();
+      if (credError != null) {
+        appOk = await services.biometric.authenticate(
+            'Test: ontgrendel zoals je je telefoon ontgrendelt',
+            biometricOnly: false);
+      }
     }
     if (!mounted) return;
     final inProfile = user is int && user != 0;
@@ -90,22 +101,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
       'Profiel: ${user ?? '?'}${user == 0 ? ' (hoofdprofiel)' : ''}'
           '${private == true ? ' — privéruimte' : inProfile ? ' — apart profiel (privéruimte, tweede ruimte of werkprofiel)' : ''}',
       'Schermvergrendeling: ${s['schermslot'] == true ? 'ja' : 'nee'}',
-      'Sterke biometrie: ${_biometricCode(strong)}',
+      'Vingerafdruk voor apps: ${_biometricCode(strong)}',
       if (strong == 0)
         'Sleutel gebonden aan vingerafdruk: ${hwError == null ? 'werkt ✓' : 'mislukt ($hwError)'}',
       if (strong != 0 || hwError != null)
-        'Vingerafdrukcontrole door de app: ${appOk ? 'werkt ✓' : 'werkt niet'}',
+        'Sleutel gebonden aan schermvergrendeling: ${credError == null ? 'werkt ✓' : 'mislukt ($credError)'}',
+      if (credError != null)
+        'Controle door de app: ${appOk ? 'werkt ✓' : 'werkt niet'}',
     ];
-    final works = (strong == 0 && hwError == null) || appOk;
-    final advice = works
+    final fingerprint = strong == 0 && hwError == null;
+    final works = fingerprint || credError == null || appOk;
+    final advice = fingerprint
         ? 'Ontgrendelen met je vingerafdruk werkt in dit profiel.'
-        : inProfile
-            ? 'In een privéruimte of tweede profiel heeft Android een eigen '
-                'vergrendeling. Ga naar Android-instellingen → Beveiliging en '
-                'privacy → Privéruimte → Vergrendeling en kies "Vergrendeling '
-                'van het apparaat gebruiken" of stel daar een vingerafdruk in. '
-                'Probeer het daarna opnieuw.'
-            : 'Stel een vingerafdruk in bij de Android-instellingen en probeer het opnieuw.';
+        : works
+            ? (inProfile
+                ? 'Android geeft in de privéruimte geen vingerafdruk aan apps. '
+                    'Bestandskluis gebruikt daarom de schermvergrendeling van je '
+                    'telefoon (vingerafdruk als het systeem die aanbiedt, anders '
+                    'je pincode of patroon). Zet "Ontgrendelen met vingerafdruk" '
+                    'aan en ontgrendel je kluizen één keer met het wachtwoord.'
+                : 'Snel ontgrendelen werkt via de schermvergrendeling van je telefoon.')
+            : 'Snel ontgrendelen werkt hier niet. Controleer of je telefoon een '
+                'pincode of patroon heeft en probeer het opnieuw.';
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
