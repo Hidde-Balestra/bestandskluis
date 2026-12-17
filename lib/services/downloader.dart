@@ -227,6 +227,8 @@ class Downloader {
         'embed',
         () => _fetch(Uri.parse('https://www.instagram.com/p/$code/embed/captioned/')),
         (t) {
+          final fromScripts = parseInstagramScripts(t, code);
+          if (fromScripts.isNotEmpty) return fromScripts;
           final fromJson = parseInstagramEmbed(t);
           return fromJson.isNotEmpty
               ? fromJson
@@ -266,6 +268,8 @@ class Downloader {
         'pagina',
         () => _fetch(Uri.parse('https://www.instagram.com/p/$code/')),
         (t) {
+          final fromScripts = parseInstagramScripts(t, code);
+          if (fromScripts.isNotEmpty) return fromScripts;
           final fromJson = parseInstagramEmbed(t);
           return fromJson.isNotEmpty
               ? fromJson
@@ -290,7 +294,7 @@ class Downloader {
         }
         if (found.isNotEmpty) return found;
         trace.add('$name: HTTP $status, ${text.length} tekens, geen media '
-            '(${_snippet(text)})');
+            '[${instagramHints(text, code)}]');
       } catch (e) {
         trace.add('$name: ${_snippet('$e')}');
       }
@@ -302,6 +306,74 @@ class Downloader {
             : 'Geen foto of video gevonden. Instagram gaf de berichtgegevens '
                 'niet vrij zonder inloggen.',
         trace);
+  }
+
+  static const _mediaKeys = [
+    'video_versions',
+    'image_versions2',
+    'carousel_media',
+    'video_url',
+    'display_url',
+    'edge_sidecar_to_children',
+  ];
+
+  /// Media uit de JSON-scriptblokken van een Instagram-pagina (nieuw formaat:
+  /// `video_versions`, `image_versions2`, `carousel_media`). Alleen het
+  /// bericht met code [code], niet "gerelateerde" berichten op de pagina.
+  static List<MediaLink> parseInstagramScripts(String html, String code) {
+    final candidates = <Map>[];
+    var fallback = <Map>[];
+    void walk(Object? o) {
+      if (o is Map) {
+        final hasMedia = _mediaKeys.any(o.containsKey);
+        if (hasMedia) {
+          if (o['code'] == code || o['shortcode'] == code) {
+            candidates.add(o);
+          } else if (o['code'] == null && o['shortcode'] == null) {
+            fallback.add(o);
+          }
+        }
+        o.values.forEach(walk);
+      } else if (o is List) {
+        o.forEach(walk);
+      }
+    }
+
+    for (final m in RegExp(
+            r'<script[^>]*type="application/json"[^>]*>(.*?)</script>',
+            dotAll: true)
+        .allMatches(html)) {
+      final body = m.group(1)!;
+      if (!body.contains(code) && !_mediaKeys.any(body.contains)) continue;
+      try {
+        walk(jsonDecode(body));
+      } catch (_) {}
+    }
+    // Het bericht zelf, met de meeste onderdelen (carrousel boven enkel).
+    for (final pick in [candidates, if (candidates.isEmpty) fallback]) {
+      List<MediaLink> best = [];
+      for (final c in pick) {
+        final links = parseInstagramJson({
+          'data': {'xdt_shortcode_media': c}
+        });
+        if (links.length > best.length) best = links;
+      }
+      if (best.isNotEmpty) return best;
+    }
+    return [];
+  }
+
+  /// Wat er in een Instagram-pagina te zien is, voor de diagnose.
+  static String instagramHints(String html, String code) {
+    int count(String s) => s.allMatches(html).length;
+    return [
+      'code ${count(code)}x',
+      'json-blokken ${count('type="application/json"')}',
+      'video_versions ${count('video_versions')}',
+      'image_versions2 ${count('image_versions2')}',
+      'carousel ${count('carousel_media')}',
+      if (html.contains('loginForm') || html.contains('/accounts/login')) 'inlogscherm',
+    ].join(', ');
   }
 
   /// Media uit de embed-pagina van Instagram. De berichtgegevens staan daar

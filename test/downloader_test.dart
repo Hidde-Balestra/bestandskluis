@@ -194,6 +194,73 @@ void main() {
           'https://cdn/c.mp4?x=1&y=2');
     });
 
+    test('pagina (nieuw formaat): alleen het bericht zelf, grootste versies', () {
+      final data = {
+        'require': [
+          [
+            'ScheduledServerJS',
+            {
+              'xdt_api__v1__media__shortcode__web_info': {
+                'items': [
+                  {
+                    'code': 'DhDr7tNIlmk',
+                    'video_versions': [
+                      {'width': 480, 'url': 'https://cdn/klein.mp4'},
+                      {'width': 1080, 'url': 'https://cdn/reel.mp4'},
+                    ],
+                    'image_versions2': {
+                      'candidates': [
+                        {'width': 1080, 'url': 'https://cdn/poster.jpg'}
+                      ]
+                    },
+                  }
+                ]
+              },
+              // Gerelateerd bericht op dezelfde pagina: niet meenemen.
+              'related': {
+                'code': 'ANDERS123',
+                'image_versions2': {
+                  'candidates': [
+                    {'width': 640, 'url': 'https://cdn/ander.jpg'}
+                  ]
+                }
+              },
+            }
+          ]
+        ]
+      };
+      final html = '<html><script type="application/json" data-sjs>'
+          '${jsonEncode(data)}</script></html>';
+      final links = Downloader.parseInstagramScripts(html, 'DhDr7tNIlmk');
+      expect(links.map((l) => '${l.kind} ${l.url}'), ['video https://cdn/reel.mp4']);
+      expect(Downloader.instagramHints(html, 'DhDr7tNIlmk'),
+          contains('video_versions 1'));
+    });
+
+    test('pagina (nieuw formaat): carrousel', () {
+      final data = {
+        'items': [
+          {
+            'code': 'CARRO1',
+            'carousel_media': [
+              {
+                'image_versions2': {
+                  'candidates': [{'width': 1440, 'url': 'https://cdn/1.jpg'}]
+                }
+              },
+              {
+                'video_versions': [{'width': 720, 'url': 'https://cdn/2.mp4'}]
+              },
+            ]
+          }
+        ]
+      };
+      final html = '<script type="application/json">${jsonEncode(data)}</script>';
+      expect(
+          Downloader.parseInstagramScripts(html, 'CARRO1').map((l) => l.url.toString()),
+          ['https://cdn/1.jpg', 'https://cdn/2.mp4']);
+    });
+
     test('leeg of onbekend antwoord: niets', () {
       expect(Downloader.parseInstagramJson({'status': 'fail'}), isEmpty);
       expect(Downloader.parseInstagramJson(null), isEmpty);
