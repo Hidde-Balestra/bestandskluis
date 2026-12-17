@@ -674,14 +674,17 @@ class _BrowserScreenState extends State<BrowserScreen> {
     }
     if (_dir == null) {
       if (_defaultVaultParent == null) return null;
-      return Row(mainAxisSize: MainAxisSize.min, children: [
-        FloatingActionButton.extended(
+      return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+        FloatingActionButton(
           heroTag: 'downloaden',
+          tooltip: 'Downloaden',
           onPressed: () => openDownloader(context),
-          icon: const Icon(Icons.download),
-          label: const Text('Downloaden'),
+          child: const Icon(Icons.download),
         ),
-        const SizedBox(width: 12),
+        const SizedBox(height: 12),
         FloatingActionButton.extended(
           heroTag: 'nieuweKluis',
           onPressed: () => _newVault(),

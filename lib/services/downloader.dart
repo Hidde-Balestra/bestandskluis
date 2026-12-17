@@ -204,7 +204,8 @@ class Downloader {
   /// (Instagram) `video_url`/`display_url` in de ingebedde gegevens.
   static List<MediaLink> parseHtml(String html, Uri base) {
     final videos = <String>[];
-    final images = <String>[];
+    final images = <String>[]; // metatags (vaak de voorvertoning van een video)
+    final postImages = <String>[]; // losse foto's uit de berichtgegevens
     void add(List<String> to, String? raw) {
       if (raw == null || raw.isEmpty) return;
       final u = base.resolve(_unescape(raw.trim())).toString();
@@ -238,16 +239,18 @@ class Downloader {
       add(videos, m.group(1));
     }
     for (final m in RegExp(r'"display_url"\s*:\s*"([^"]+)"').allMatches(html)) {
-      add(images, m.group(1));
+      add(postImages, m.group(1));
     }
     for (final m in RegExp(r'''class="EmbeddedMediaImage"[^>]*src="([^"]+)"''')
         .allMatches(html)) {
-      add(images, m.group(1));
+      add(postImages, m.group(1));
     }
-    // Video's eerst; bij een video is de afbeelding meestal alleen de voorvertoning.
+    // Bij een video is de metatag-afbeelding de voorvertoning: weglaten.
+    // Foto's uit de berichtgegevens (carrousel) blijven er wel bij.
     return [
       for (final v in videos) MediaLink(Uri.parse(v), kind: 'video'),
-      if (videos.isEmpty)
+      for (final i in postImages) MediaLink(Uri.parse(i), kind: 'foto'),
+      if (videos.isEmpty && postImages.isEmpty)
         for (final i in images) MediaLink(Uri.parse(i), kind: 'foto'),
     ];
   }

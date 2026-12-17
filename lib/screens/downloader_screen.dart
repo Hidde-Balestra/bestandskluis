@@ -134,7 +134,24 @@ class _DownloaderScreenState extends State<DownloaderScreen> {
       _url.clear();
     });
     try {
-      final links = await _dl.resolve(url);
+      var links = await _dl.resolve(url);
+      // Meerdere foto's/video's (bijv. een carrousel): laat kiezen.
+      if (links.length > 1 && mounted) {
+        setState(() => job.status = 'Kies wat je wilt downloaden…');
+        final chosen = await Navigator.push<List<MediaLink>>(
+            context,
+            MaterialPageRoute(
+                fullscreenDialog: true,
+                builder: (_) => _PickMediaScreen(links: links)));
+        if (chosen == null || chosen.isEmpty) {
+          setState(() {
+            job.done = true;
+            job.status = 'Geannuleerd';
+          });
+          return;
+        }
+        links = chosen;
+      }
       var saved = 0, dupes = 0;
       for (var i = 0; i < links.length; i++) {
         final l = links[i];
@@ -303,3 +320,104 @@ Future<void> openDownloader(BuildContext context, {String? text}) =>
         context,
         MaterialPageRoute(
             builder: (_) => DownloaderScreen(initialText: text)));
+
+/// Kiezen welke foto's/video's van een bericht met meerdere items worden
+/// gedownload. De voorvertoningen worden alleen in het geheugen geladen.
+class _PickMediaScreen extends StatefulWidget {
+  const _PickMediaScreen({required this.links});
+  final List<MediaLink> links;
+
+  @override
+  State<_PickMediaScreen> createState() => _PickMediaScreenState();
+}
+
+class _PickMediaScreenState extends State<_PickMediaScreen> {
+  late final Set<int> _picked = {
+    for (var i = 0; i < widget.links.length; i++) i
+  };
+
+  void _toggle(int i) => setState(() {
+        if (!_picked.remove(i)) _picked.add(i);
+      });
+
+  @override
+  Widget build(BuildContext context) {
+    final all = _picked.length == widget.links.length;
+    final scheme = Theme.of(context).colorScheme;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text('${_picked.length} van ${widget.links.length} gekozen'),
+        actions: [
+          TextButton(
+            onPressed: () => setState(() => all
+                ? _picked.clear()
+                : _picked.addAll(
+                    List.generate(widget.links.length, (i) => i))),
+            child: Text(all ? 'Niets' : 'Alles'),
+          ),
+        ],
+      ),
+      body: GridView.builder(
+        padding: const EdgeInsets.all(4),
+        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+            maxCrossAxisExtent: 160, mainAxisSpacing: 4, crossAxisSpacing: 4),
+        itemCount: widget.links.length,
+        itemBuilder: (context, i) {
+          final l = widget.links[i];
+          final on = _picked.contains(i);
+          return GestureDetector(
+            onTap: () => _toggle(i),
+            child: Stack(fit: StackFit.expand, children: [
+              Container(
+                color: scheme.surfaceContainerHighest,
+                child: l.kind == 'video'
+                    ? const Icon(Icons.movie, size: 48)
+                    : Image.network(l.url.toString(),
+                        fit: BoxFit.cover,
+                        cacheWidth: 320,
+                        errorBuilder: (_, _, _) =>
+                            const Icon(Icons.image, size: 48)),
+              ),
+              if (l.kind == 'video')
+                const Positioned(
+                    left: 6,
+                    bottom: 6,
+                    child: Icon(Icons.play_circle_fill, color: Colors.white)),
+              if (!on) Container(color: Colors.black45),
+              Positioned(
+                right: 4,
+                top: 4,
+                child: Icon(on ? Icons.check_circle : Icons.radio_button_unchecked,
+                    color: on ? scheme.primary : Colors.white),
+              ),
+              Positioned(
+                left: 6,
+                top: 4,
+                child: Text('${i + 1}',
+                    style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                        shadows: [Shadow(blurRadius: 3)])),
+              ),
+            ]),
+          );
+        },
+      ),
+      bottomNavigationBar: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: FilledButton.icon(
+            onPressed: _picked.isEmpty
+                ? null
+                : () => Navigator.pop(context, [
+                      for (var i = 0; i < widget.links.length; i++)
+                        if (_picked.contains(i)) widget.links[i]
+                    ]),
+            icon: const Icon(Icons.download),
+            label: Text('Downloaden (${_picked.length})'),
+          ),
+        ),
+      ),
+    );
+  }
+}
