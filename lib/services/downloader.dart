@@ -141,20 +141,8 @@ class Downloader {
   /// Wat er achter [url] te downloaden valt: het bestand zelf, of de foto's
   /// en video's die een webpagina aankondigt.
   Future<List<MediaLink>> resolve(Uri url) async {
-    // Instagram: eerst de route van de website zelf, dan de oudere.
     final code = _isInstagramPost(url) ? instagramCode(url) : null;
-    if (code != null) {
-      StateError? limited;
-      for (final route in [_instagramGraphql, _instagramA1]) {
-        try {
-          final found = await route(code);
-          if (found.isNotEmpty) return found;
-        } on StateError catch (e) {
-          limited = e; // 429: onthouden, de andere route nog proberen
-        } catch (_) {}
-      }
-      if (limited != null) throw limited;
-    }
+    if (code != null) return _resolveInstagram(code);
     final res = await _get(url);
     if (res.statusCode == 429) {
       await res.drain<void>();
@@ -207,56 +195,144 @@ class Downloader {
   static const _igDocId = '8845758582119845';
   static const _igLsd = 'AVqbxe3J_YA';
 
-  /// Openbaar Instagram-bericht via de GraphQL-aanvraag van de website.
-  Future<List<MediaLink>> _instagramGraphql(String code) async {
-    final req = await _http.postUrl(Uri.parse('https://www.instagram.com/graphql/query'));
-    final body = Uri(queryParameters: {
-      'variables': jsonEncode({
-        'shortcode': code,
-        'fetch_tagged_user_count': null,
-        'hoisted_comment_id': null,
-        'hoisted_reply_id': null,
-      }),
-      'doc_id': _igDocId,
-      'lsd': _igLsd,
-    }).query;
-    req.headers
-      ..set(HttpHeaders.contentTypeHeader, 'application/x-www-form-urlencoded')
-      ..set('X-IG-App-ID', _igAppId)
-      ..set('X-FB-LSD', _igLsd)
-      ..set('X-ASBD-ID', '129477')
-      ..set('Sec-Fetch-Site', 'same-origin')
-      ..set(HttpHeaders.refererHeader, 'https://www.instagram.com/p/$code/');
-    req.write(body);
+  /// Een verzoek met kop- en hoofdtekst; geeft (status, tekst).
+  Future<(int, String)> _fetch(Uri url,
+      {Map<String, String> headers = const {}, String? form}) async {
+    final req = form == null ? await _http.getUrl(url) : await _http.postUrl(url);
+    req.followRedirects = true;
+    req.headers.set(HttpHeaders.acceptHeader, '*/*');
+    req.headers.set(HttpHeaders.acceptLanguageHeader, 'nl-NL,nl;q=0.9,en;q=0.8');
+    headers.forEach(req.headers.set);
+    if (form != null) {
+      req.headers.set(
+          HttpHeaders.contentTypeHeader, 'application/x-www-form-urlencoded');
+      req.write(form);
+    }
     final res = await req.close();
-    final text = await _readText(res);
-    if (res.statusCode == 429) {
-      throw StateError('Instagram weigert tijdelijk (te veel verzoeken). '
-          'Probeer het later opnieuw of via een ander netwerk (wifi/mobiel).');
-    }
-    if (res.statusCode >= 400) return [];
-    try {
-      return parseInstagramJson(jsonDecode(text));
-    } catch (_) {
-      return [];
-    }
+    return (res.statusCode, await _readText(res));
   }
 
-  /// Oudere route: `?__a=1&__d=dis` (werkt soms zonder inloggen).
-  Future<List<MediaLink>> _instagramA1(String code) async {
-    final req = await _http.getUrl(
-        Uri.parse('https://www.instagram.com/p/$code/?__a=1&__d=dis'));
-    req.headers.set('X-IG-App-ID', _igAppId);
-    final res = await req.close();
-    if (res.statusCode >= 400) {
-      await res.drain<void>();
-      return [];
+  static String _snippet(String s) {
+    final t = s.replaceAll(RegExp(r'\s+'), ' ').trim();
+    return t.length > 90 ? '${t.substring(0, 90)}…' : t;
+  }
+
+  /// Openbaar Instagram-bericht: probeert een paar routes na elkaar en houdt
+  /// per route bij wat Instagram antwoordde (voor de foutmelding).
+  Future<List<MediaLink>> _resolveInstagram(String code) async {
+    final trace = <String>[];
+    var limited = false;
+    final routes = <(String, Future<(int, String)> Function(), List<MediaLink> Function(String))>[
+      (
+        'embed',
+        () => _fetch(Uri.parse('https://www.instagram.com/p/$code/embed/captioned/')),
+        (t) {
+          final fromJson = parseInstagramEmbed(t);
+          return fromJson.isNotEmpty
+              ? fromJson
+              : parseHtml(t, Uri.parse('https://www.instagram.com/p/$code/'));
+        }
+      ),
+      (
+        'graphql',
+        () => _fetch(Uri.parse('https://www.instagram.com/graphql/query'),
+            headers: {
+              'X-IG-App-ID': _igAppId,
+              'X-FB-LSD': _igLsd,
+              'X-ASBD-ID': '129477',
+              'Sec-Fetch-Site': 'same-origin',
+              'Origin': 'https://www.instagram.com',
+              HttpHeaders.refererHeader: 'https://www.instagram.com/p/$code/',
+            },
+            form: Uri(queryParameters: {
+              'variables': jsonEncode({
+                'shortcode': code,
+                'fetch_tagged_user_count': null,
+                'hoisted_comment_id': null,
+                'hoisted_reply_id': null,
+              }),
+              'doc_id': _igDocId,
+              'lsd': _igLsd,
+            }).query),
+        (t) => parseInstagramJson(jsonDecode(t))
+      ),
+      (
+        '__a=1',
+        () => _fetch(Uri.parse('https://www.instagram.com/p/$code/?__a=1&__d=dis'),
+            headers: {'X-IG-App-ID': _igAppId}),
+        (t) => parseInstagramJson(jsonDecode(t))
+      ),
+      (
+        'pagina',
+        () => _fetch(Uri.parse('https://www.instagram.com/p/$code/')),
+        (t) {
+          final fromJson = parseInstagramEmbed(t);
+          return fromJson.isNotEmpty
+              ? fromJson
+              : parseHtml(t, Uri.parse('https://www.instagram.com/p/$code/'));
+        }
+      ),
+    ];
+    for (final (name, fetch, parse) in routes) {
+      try {
+        final (status, text) = await fetch();
+        if (status == 429) limited = true;
+        if (status >= 400) {
+          trace.add('$name: HTTP $status');
+          continue;
+        }
+        List<MediaLink> found;
+        try {
+          found = parse(text);
+        } catch (e) {
+          trace.add('$name: HTTP $status, onleesbaar (${_snippet(text)})');
+          continue;
+        }
+        if (found.isNotEmpty) return found;
+        trace.add('$name: HTTP $status, ${text.length} tekens, geen media '
+            '(${_snippet(text)})');
+      } catch (e) {
+        trace.add('$name: ${_snippet('$e')}');
+      }
     }
-    try {
-      return parseInstagramJson(jsonDecode(await _readText(res)));
-    } catch (_) {
-      return [];
+    throw DownloadFailure(
+        limited
+            ? 'Instagram weigert tijdelijk (te veel verzoeken). Probeer het '
+                'later opnieuw of via een ander netwerk (wifi/mobiel).'
+            : 'Geen foto of video gevonden. Instagram gaf de berichtgegevens '
+                'niet vrij zonder inloggen.',
+        trace);
+  }
+
+  /// Media uit de embed-pagina van Instagram. De berichtgegevens staan daar
+  /// als (dubbel ge-escapete) JSON in `contextJSON`, of als losse velden.
+  static List<MediaLink> parseInstagramEmbed(String html) {
+    final m = RegExp(r'"contextJSON"\s*:\s*("(?:[^"\\]|\\.)*")').firstMatch(html);
+    if (m != null) {
+      try {
+        Object? ctx = jsonDecode(m.group(1)!); // tekst met JSON erin
+        if (ctx is String) ctx = jsonDecode(ctx);
+        final links = parseInstagramJson(ctx);
+        if (links.isNotEmpty) return links;
+      } catch (_) {}
     }
+    // Losse velden, eventueel meermaals ge-escapet.
+    var t = html;
+    for (var i = 0; i < 3; i++) {
+      t = t.replaceAll(r'\\', r'\').replaceAll(r'\"', '"').replaceAll(r'\/', '/');
+    }
+    final videos = [
+      for (final v in RegExp(r'"video_url"\s*:\s*"([^"]+)"').allMatches(t))
+        _unescape(v.group(1)!)
+    ];
+    if (videos.isNotEmpty) {
+      return [for (final v in videos.toSet()) MediaLink(Uri.parse(v), kind: 'video')];
+    }
+    final images = [
+      for (final v in RegExp(r'"display_url"\s*:\s*"([^"]+)"').allMatches(t))
+        _unescape(v.group(1)!)
+    ];
+    return [for (final i in images.toSet()) MediaLink(Uri.parse(i), kind: 'foto')];
   }
 
   /// Media uit een Instagram-antwoord (GraphQL of `__a=1`). Bij een carrousel
@@ -500,4 +576,13 @@ class Downloader {
   }
 
   void close() => _http.close(force: true);
+}
+
+/// Download mislukt, met per geprobeerde route wat de website antwoordde.
+class DownloadFailure implements Exception {
+  DownloadFailure(this.message, this.trace);
+  final String message;
+  final List<String> trace;
+  @override
+  String toString() => message;
 }

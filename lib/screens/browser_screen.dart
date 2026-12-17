@@ -685,11 +685,11 @@ class _BrowserScreenState extends State<BrowserScreen> {
           child: const Icon(Icons.download),
         ),
         const SizedBox(height: 12),
-        FloatingActionButton.extended(
+        FloatingActionButton(
           heroTag: 'nieuweKluis',
+          tooltip: 'Nieuwe kluis',
           onPressed: () => _newVault(),
-          icon: const Icon(Icons.enhanced_encryption_outlined),
-          label: const Text('Nieuwe kluis'),
+          child: const Icon(Icons.enhanced_encryption_outlined),
         ),
       ]);
     }

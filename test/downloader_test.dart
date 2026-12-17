@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -166,6 +167,31 @@ void main() {
       });
       expect(links.map((l) => l.url.toString()),
           ['https://cdn/groot.jpg', 'https://cdn/v1080.mp4']);
+    });
+
+    test('embed-pagina: dubbel ge-escapete contextJSON met carrousel', () {
+      // Zoals in de embed-pagina: JSON als tekst in een JSON-veld in een script.
+      final inner = jsonEncode({
+        'gql_data': {
+          'shortcode_media': {
+            'edge_sidecar_to_children': {
+              'edges': [
+                {'node': {'is_video': false, 'display_url': 'https://cdn/a.jpg'}},
+                {'node': {'is_video': true, 'video_url': 'https://cdn/b.mp4'}},
+              ]
+            }
+          }
+        }
+      });
+      final html = '<script>s.handle({"contextJSON":${jsonEncode(inner)}});</script>';
+      expect(Downloader.parseInstagramEmbed(html).map((l) => l.url.toString()),
+          ['https://cdn/a.jpg', 'https://cdn/b.mp4']);
+    });
+
+    test('embed-pagina: losse ge-escapete video_url', () {
+      const html = r'..\"video_url\":\"https:\\/\\/cdn\\/c.mp4?x=1\\u0026y=2\"..';
+      expect(Downloader.parseInstagramEmbed(html).single.url.toString(),
+          'https://cdn/c.mp4?x=1&y=2');
     });
 
     test('leeg of onbekend antwoord: niets', () {

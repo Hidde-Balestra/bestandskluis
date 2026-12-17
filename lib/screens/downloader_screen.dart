@@ -22,6 +22,9 @@ class _Job {
   bool failed = false;
   bool duplicate = false;
   String? name;
+
+  /// Bij een mislukte download: wat de website per route antwoordde.
+  List<String>? trace;
 }
 
 /// Foto's en video's downloaden van een link (bijv. een openbaar
@@ -187,6 +190,13 @@ class _DownloaderScreenState extends State<DownloaderScreen> {
                 if (dupes > 0) '$dupes dubbel overgeslagen',
               ].join(' · ');
       });
+    } on DownloadFailure catch (e) {
+      setState(() {
+        job.failed = true;
+        job.done = true;
+        job.status = e.message;
+        job.trace = e.trace;
+      });
     } catch (e) {
       var msg = '$e';
       for (final pre in ['Bad state: ', 'HttpException: ']) {
@@ -198,6 +208,36 @@ class _DownloaderScreenState extends State<DownloaderScreen> {
         job.status = msg;
       });
     }
+  }
+
+  /// Wat de website per route antwoordde; te kopiëren om door te sturen.
+  Future<void> _showTrace(_Job j) async {
+    final text = [
+      'Bestandskluis downloader',
+      'Link: ${Downloader.normalize(j.url)}',
+      ...?j.trace,
+    ].join('\n');
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Details'),
+        content: SingleChildScrollView(
+          child: SelectableText(text,
+              style: const TextStyle(fontFamily: 'monospace', fontSize: 12)),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Clipboard.setData(ClipboardData(text: text));
+              showMessage(ctx, 'Gekopieerd');
+            },
+            child: const Text('Kopiëren'),
+          ),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text('Sluiten')),
+        ],
+      ),
+    );
   }
 
   @override
@@ -286,6 +326,15 @@ class _DownloaderScreenState extends State<DownloaderScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(j.status),
+                        if (j.trace != null && j.trace!.isNotEmpty)
+                          TextButton.icon(
+                            style: TextButton.styleFrom(
+                                padding: EdgeInsets.zero,
+                                visualDensity: VisualDensity.compact),
+                            onPressed: () => _showTrace(j),
+                            icon: const Icon(Icons.bug_report_outlined, size: 18),
+                            label: const Text('Details'),
+                          ),
                         if (!j.done)
                           Padding(
                             padding: const EdgeInsets.only(top: 4),
