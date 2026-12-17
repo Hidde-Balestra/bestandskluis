@@ -261,6 +261,20 @@ void main() {
           ['https://cdn/1.jpg', 'https://cdn/2.mp4']);
     });
 
+    test('berichtcode ↔ mediumnummer (voor de ingelogde route)', () {
+      for (final code in ['DhDr7tNIlmk', 'C1aBc_-9xYz', 'B']) {
+        final id = Downloader.instagramMediaId(code);
+        expect(BigInt.tryParse(id), isNotNull);
+        expect(Downloader.instagramCodeFromId(id), code);
+      }
+      // Lange (privé) codes: alleen de eerste 11 tekens tellen.
+      expect(Downloader.instagramMediaId('DhDr7tNIlmkABCDEFG'),
+          Downloader.instagramMediaId('DhDr7tNIlmk'));
+      final js = Downloader.instagramBrowserScript('DhDr7tNIlmk');
+      expect(js, contains('/api/v1/media/${Downloader.instagramMediaId('DhDr7tNIlmk')}/info/'));
+      expect(js, contains("credentials: 'include'"));
+    });
+
     test('leeg of onbekend antwoord: niets', () {
       expect(Downloader.parseInstagramJson({'status': 'fail'}), isEmpty);
       expect(Downloader.parseInstagramJson(null), isEmpty);

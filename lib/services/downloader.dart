@@ -308,6 +308,57 @@ class Downloader {
         trace);
   }
 
+  static const _codeAlphabet =
+      'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+
+  /// Mediumnummer van een Instagram-bericht uit de berichtcode (de code is
+  /// het nummer in base64-tekens; langere codes hebben een achtervoegsel).
+  static String instagramMediaId(String code) {
+    final c = code.length > 11 ? code.substring(0, 11) : code;
+    var id = BigInt.zero;
+    for (final ch in c.split('')) {
+      final v = _codeAlphabet.indexOf(ch);
+      if (v < 0) throw ArgumentError('Ongeldige berichtcode');
+      id = id * BigInt.from(64) + BigInt.from(v);
+    }
+    return id.toString();
+  }
+
+  /// Omgekeerd (voor tests).
+  static String instagramCodeFromId(String id) {
+    var n = BigInt.parse(id);
+    final out = <String>[];
+    while (n > BigInt.zero) {
+      out.insert(0, _codeAlphabet[(n % BigInt.from(64)).toInt()]);
+      n = n ~/ BigInt.from(64);
+    }
+    return out.join();
+  }
+
+  /// Script dat in de (ingelogde) Instagram-pagina de berichtgegevens
+  /// ophaalt met de sessie van de gebruiker, en het resultaat via het kanaal
+  /// `Bestandskluis` teruggeeft.
+  static String instagramBrowserScript(String code) {
+    final id = instagramMediaId(code);
+    return '''
+(async function () {
+  const send = (o) => Bestandskluis.postMessage(JSON.stringify(o));
+  try {
+    const r = await fetch('/api/v1/media/$id/info/', {
+      credentials: 'include',
+      headers: {'X-IG-App-ID': '$_igAppId', 'X-Requested-With': 'XMLHttpRequest'}
+    });
+    send({soort: 'api', status: r.status, tekst: await r.text()});
+  } catch (e) {
+    send({soort: 'fout', tekst: String(e)});
+  }
+  try {
+    send({soort: 'html', tekst: document.documentElement.outerHTML});
+  } catch (e) {}
+})();
+''';
+  }
+
   static const _mediaKeys = [
     'video_versions',
     'image_versions2',

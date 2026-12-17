@@ -11,6 +11,7 @@ import '../services/storage.dart';
 import '../util/format.dart';
 import '../widgets/dialogs.dart';
 import '../widgets/vault_unlock.dart';
+import 'instagram_browser_screen.dart';
 
 /// Een regel in de lijst van deze sessie (niet bewaard).
 class _Job {
@@ -137,7 +138,22 @@ class _DownloaderScreenState extends State<DownloaderScreen> {
       _url.clear();
     });
     try {
-      var links = await _dl.resolve(url);
+      List<MediaLink> links;
+      try {
+        links = await _dl.resolve(url);
+      } on DownloadFailure {
+        // Instagram zonder inloggen: via het Instagram-venster (met je eigen
+        // sessie) ophalen.
+        final code = Downloader.instagramCode(url);
+        if (code == null || !mounted) rethrow;
+        setState(() => job.status = 'Openen in Instagram-venster…');
+        final viaBrowser = await Navigator.push<List<MediaLink>>(
+            context,
+            MaterialPageRoute(
+                builder: (_) => InstagramBrowserScreen(url: url, code: code)));
+        if (viaBrowser == null || viaBrowser.isEmpty) rethrow;
+        links = viaBrowser;
+      }
       // Meerdere foto's/video's (bijv. een carrousel): laat kiezen.
       if (links.length > 1 && mounted) {
         setState(() => job.status = 'Kies wat je wilt downloaden…');
