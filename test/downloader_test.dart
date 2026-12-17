@@ -90,6 +90,90 @@ void main() {
     expect(links.single.url.toString(), 'https://cdn.example/v.mp4?a=1&b=2');
   });
 
+  group('Instagram-antwoorden', () {
+    test('berichtcode uit een link', () {
+      expect(Downloader.instagramCode(
+          Uri.parse('https://www.instagram.com/reel/C1aBc_-9/?igsh=x')), 'C1aBc_-9');
+      expect(Downloader.instagramCode(Uri.parse('https://instagram.com/p/XYZ123/')),
+          'XYZ123');
+    });
+
+    test('GraphQL: carrousel met foto\'s en een video, in volgorde', () {
+      final links = Downloader.parseInstagramJson({
+        'data': {
+          'xdt_shortcode_media': {
+            '__typename': 'XDTGraphSidecar',
+            'display_url': 'https://cdn/omslag.jpg',
+            'edge_sidecar_to_children': {
+              'edges': [
+                {'node': {'is_video': false, 'display_url': 'https://cdn/1.jpg'}},
+                {
+                  'node': {
+                    'is_video': true,
+                    'display_url': 'https://cdn/2-poster.jpg',
+                    'video_url': 'https://cdn/2.mp4'
+                  }
+                },
+                {'node': {'is_video': false, 'display_url': 'https://cdn/3.jpg'}},
+              ]
+            }
+          }
+        }
+      });
+      expect(links.map((l) => '${l.kind} ${l.url}'), [
+        'foto https://cdn/1.jpg',
+        'video https://cdn/2.mp4',
+        'foto https://cdn/3.jpg',
+      ]);
+    });
+
+    test('GraphQL: losse video (niet de voorvertoning)', () {
+      final links = Downloader.parseInstagramJson({
+        'data': {
+          'xdt_shortcode_media': {
+            'is_video': true,
+            'display_url': 'https://cdn/poster.jpg',
+            'video_url': 'https://cdn/film.mp4',
+          }
+        }
+      });
+      expect(links.single.url.toString(), 'https://cdn/film.mp4');
+      expect(links.single.kind, 'video');
+    });
+
+    test('__a=1: carousel_media met grootste versie', () {
+      final links = Downloader.parseInstagramJson({
+        'items': [
+          {
+            'carousel_media': [
+              {
+                'image_versions2': {
+                  'candidates': [
+                    {'width': 320, 'url': 'https://cdn/klein.jpg'},
+                    {'width': 1080, 'url': 'https://cdn/groot.jpg'},
+                  ]
+                }
+              },
+              {
+                'video_versions': [
+                  {'width': 720, 'url': 'https://cdn/v720.mp4'},
+                  {'width': 1080, 'url': 'https://cdn/v1080.mp4'},
+                ]
+              },
+            ]
+          }
+        ]
+      });
+      expect(links.map((l) => l.url.toString()),
+          ['https://cdn/groot.jpg', 'https://cdn/v1080.mp4']);
+    });
+
+    test('leeg of onbekend antwoord: niets', () {
+      expect(Downloader.parseInstagramJson({'status': 'fail'}), isEmpty);
+      expect(Downloader.parseInstagramJson(null), isEmpty);
+    });
+  });
+
   test('downloaden, versleuteld naar een kluis, en dubbel herkennen', () async {
     final vm = VaultManager(iterations: 1000);
     final vault = Directory(p.join(tmp.path, 'kluis'))..createSync();

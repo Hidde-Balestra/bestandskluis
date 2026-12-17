@@ -141,7 +141,26 @@ class Downloader {
   /// Wat er achter [url] te downloaden valt: het bestand zelf, of de foto's
   /// en video's die een webpagina aankondigt.
   Future<List<MediaLink>> resolve(Uri url) async {
+    // Instagram: eerst de route van de website zelf, dan de oudere.
+    final code = _isInstagramPost(url) ? instagramCode(url) : null;
+    if (code != null) {
+      StateError? limited;
+      for (final route in [_instagramGraphql, _instagramA1]) {
+        try {
+          final found = await route(code);
+          if (found.isNotEmpty) return found;
+        } on StateError catch (e) {
+          limited = e; // 429: onthouden, de andere route nog proberen
+        } catch (_) {}
+      }
+      if (limited != null) throw limited;
+    }
     final res = await _get(url);
+    if (res.statusCode == 429) {
+      await res.drain<void>();
+      throw StateError('De website weigert tijdelijk (te veel verzoeken). '
+          'Probeer het later opnieuw of via een ander netwerk.');
+    }
     if (res.statusCode >= 400) {
       await res.drain<void>();
       throw HttpException('Server antwoordt ${res.statusCode}', uri: url);
@@ -175,6 +194,141 @@ class Downloader {
   static bool _isInstagramPost(Uri u) =>
       u.host.contains('instagram.com') &&
       RegExp(r'^/(p|reel|reels|tv)/').hasMatch(u.path);
+
+  /// Berichtcode uit een Instagram-link (`/p/<code>/`, `/reel/<code>/`).
+  static String? instagramCode(Uri u) => RegExp(r'^/(?:p|reel|reels|tv)/([A-Za-z0-9_-]+)')
+      .firstMatch(u.path)
+      ?.group(1);
+
+  // Instagram's eigen website gebruikt deze waarden voor niet-ingelogde
+  // bezoekers (zoals ook yt-dlp en instaloader doen). Kan bij een update van
+  // Instagram veranderen.
+  static const _igAppId = '936619743392459';
+  static const _igDocId = '8845758582119845';
+  static const _igLsd = 'AVqbxe3J_YA';
+
+  /// Openbaar Instagram-bericht via de GraphQL-aanvraag van de website.
+  Future<List<MediaLink>> _instagramGraphql(String code) async {
+    final req = await _http.postUrl(Uri.parse('https://www.instagram.com/graphql/query'));
+    final body = Uri(queryParameters: {
+      'variables': jsonEncode({
+        'shortcode': code,
+        'fetch_tagged_user_count': null,
+        'hoisted_comment_id': null,
+        'hoisted_reply_id': null,
+      }),
+      'doc_id': _igDocId,
+      'lsd': _igLsd,
+    }).query;
+    req.headers
+      ..set(HttpHeaders.contentTypeHeader, 'application/x-www-form-urlencoded')
+      ..set('X-IG-App-ID', _igAppId)
+      ..set('X-FB-LSD', _igLsd)
+      ..set('X-ASBD-ID', '129477')
+      ..set('Sec-Fetch-Site', 'same-origin')
+      ..set(HttpHeaders.refererHeader, 'https://www.instagram.com/p/$code/');
+    req.write(body);
+    final res = await req.close();
+    final text = await _readText(res);
+    if (res.statusCode == 429) {
+      throw StateError('Instagram weigert tijdelijk (te veel verzoeken). '
+          'Probeer het later opnieuw of via een ander netwerk (wifi/mobiel).');
+    }
+    if (res.statusCode >= 400) return [];
+    try {
+      return parseInstagramJson(jsonDecode(text));
+    } catch (_) {
+      return [];
+    }
+  }
+
+  /// Oudere route: `?__a=1&__d=dis` (werkt soms zonder inloggen).
+  Future<List<MediaLink>> _instagramA1(String code) async {
+    final req = await _http.getUrl(
+        Uri.parse('https://www.instagram.com/p/$code/?__a=1&__d=dis'));
+    req.headers.set('X-IG-App-ID', _igAppId);
+    final res = await req.close();
+    if (res.statusCode >= 400) {
+      await res.drain<void>();
+      return [];
+    }
+    try {
+      return parseInstagramJson(jsonDecode(await _readText(res)));
+    } catch (_) {
+      return [];
+    }
+  }
+
+  /// Media uit een Instagram-antwoord (GraphQL of `__a=1`). Bij een carrousel
+  /// alle onderdelen; bij een video de video (niet de voorvertoning).
+  static List<MediaLink> parseInstagramJson(Object? json) {
+    final out = <MediaLink>[];
+    final seen = <String>{};
+    void addUrl(String? u, String kind) {
+      if (u == null || u.isEmpty || !seen.add(u)) return;
+      out.add(MediaLink(Uri.parse(u), kind: kind));
+    }
+
+    String? best(Object? list) {
+      // image_versions2.candidates / video_versions: grootste eerst.
+      if (list is! List || list.isEmpty) return null;
+      final sorted = [...list.whereType<Map>()]
+        ..sort((a, b) => ((b['width'] as num?) ?? 0).compareTo((a['width'] as num?) ?? 0));
+      return sorted.isEmpty ? null : sorted.first['url'] as String?;
+    }
+
+    void item(Map m) {
+      final isVideo = m['is_video'] == true ||
+          m['video_url'] != null ||
+          m['video_versions'] is List;
+      if (isVideo) {
+        addUrl((m['video_url'] as String?) ?? best(m['video_versions']), 'video');
+      } else {
+        addUrl((m['display_url'] as String?) ??
+            best((m['image_versions2'] as Map?)?['candidates']), 'foto');
+      }
+    }
+
+    Map? media;
+    void find(Object? o) {
+      if (media != null) return;
+      if (o is Map) {
+        for (final k in ['xdt_shortcode_media', 'shortcode_media']) {
+          if (o[k] is Map) {
+            media = o[k] as Map;
+            return;
+          }
+        }
+        final items = o['items'];
+        if (items is List && items.isNotEmpty && items.first is Map) {
+          media = items.first as Map;
+          return;
+        }
+        o.values.forEach(find);
+      } else if (o is List) {
+        o.forEach(find);
+      }
+    }
+
+    find(json);
+    final m = media;
+    if (m == null) return out;
+    final sidecar = (m['edge_sidecar_to_children'] as Map?)?['edges'];
+    final carousel = m['carousel_media'];
+    if (sidecar is List && sidecar.isNotEmpty) {
+      for (final e in sidecar) {
+        final node = (e as Map)['node'];
+        if (node is Map) item(node);
+      }
+    } else if (carousel is List && carousel.isNotEmpty) {
+      for (final c in carousel) {
+        if (c is Map) item(c);
+      }
+    } else {
+      item(m);
+    }
+    return out;
+  }
 
   static String _kindOf(String? type) {
     final t = (type ?? '').toLowerCase();
