@@ -102,8 +102,11 @@ class EncryptedSource(
     private val plainSize: Long = max(0L, total - HEADER - chunks * TAG)
     private val cipher = Cipher.getInstance("AES/GCM/NoPadding")
     private val spec = SecretKeySpec(key, "AES")
-    private var cachedIndex = -1L
-    private var cached = ByteArray(0)
+    // Laatst gebruikte blokken (Android springt tussen begin en eind van de video).
+    private val blocks = object : LinkedHashMap<Long, ByteArray>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, ByteArray>?) =
+            size > 8
+    }
 
     override fun getSize(): Long = plainSize
 
@@ -112,7 +115,7 @@ class EncryptedSource(
         if (position >= plainSize) return -1
         if (size <= 0) return 0
         val index = position / chunk
-        if (index != cachedIndex) load(index)
+        val cached = blocks[index] ?: load(index).also { blocks[index] = it }
         val within = (position - index * chunk).toInt()
         val n = min(size, cached.size - within)
         if (n <= 0) return -1
@@ -120,7 +123,7 @@ class EncryptedSource(
         return n
     }
 
-    private fun load(index: Long) {
+    private fun load(index: Long): ByteArray {
         val pos = HEADER + index * (chunk + TAG)
         val last = index == chunks - 1
         val len = if (last) (total - pos).toInt() else chunk + TAG
@@ -132,8 +135,7 @@ class EncryptedSource(
         cipher.init(Cipher.DECRYPT_MODE, spec, GCMParameterSpec(TAG * 8, nonce))
         cipher.updateAAD(header)
         cipher.updateAAD(byteArrayOf(if (last) 1 else 0))
-        cached = cipher.doFinal(data)
-        cachedIndex = index
+        return cipher.doFinal(data)
     }
 
     override fun close() {

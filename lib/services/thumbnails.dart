@@ -8,6 +8,7 @@ import 'package:cryptography/cryptography.dart';
 
 import '../crypto/vault_crypto.dart';
 import 'system_bridge.dart';
+import 'thumb_disk_cache.dart';
 
 /// Miniaturen van versleutelde foto's en video's, alleen in het werkgeheugen.
 ///
@@ -27,6 +28,9 @@ class Thumbnails {
   static int _running = 0;
   static final _waiting = Queue<Completer<void>>();
   static int _generation = 0;
+
+  /// Versleutelde schijfcache (in de app gezet; null = alleen geheugen).
+  static ThumbDiskCache? disk;
 
   static Future<void> _acquire() async {
     if (_running < 3) {
@@ -49,6 +53,7 @@ class Thumbnails {
   /// Een kloon van de miniatuur (de aanroeper moet die zelf `dispose`n).
   static Future<ui.Image?> get(File file, SecretKey key, int width,
       {bool video = false}) async {
+    width = ThumbDiskCache.bucket(width);
     final st = await file.stat();
     final id = '${file.path}|${st.modified.millisecondsSinceEpoch}|$width';
     final hit = _cache.remove(id);
@@ -65,9 +70,30 @@ class Thumbnails {
   /// Duur van een video waarvan al een miniatuur is gemaakt.
   static Duration? durationOf(File file) => _durations[file.path];
 
+  /// Uit de versleutelde schijfcache (snel, zonder te wachten op andere).
+  static Future<ui.Image?> _fromDisk(
+      File file, SecretKey key, int width, int gen, String id) async {
+    final hit = await disk?.get(file, key, width);
+    if (hit == null) return null;
+    try {
+      final img = await _decode(hit.image, width, gen, id);
+      if (img != null && hit.durationMs > 0) {
+        _durations[file.path] = Duration(milliseconds: hit.durationMs);
+      }
+      return img;
+    } catch (_) {
+      return null;
+    }
+  }
+
   static Future<ui.Image?> _load(
       File file, SecretKey key, int width, int size, String id) async {
     final gen = _generation;
+    final cached = await _fromDisk(file, key, width, gen, id);
+    if (cached != null) {
+      _pending.remove(id);
+      return cached;
+    }
     await _acquire();
     try {
       if (size > _maxFileBytes) return null;
@@ -75,7 +101,15 @@ class Thumbnails {
       await for (final chunk in VaultCrypto.decryptStream(file, key)) {
         b.add(chunk);
       }
-      return await _decode(b.takeBytes(), width, gen, id);
+      final img = await _decode(b.takeBytes(), width, gen, id);
+      if (img != null) {
+        // Kleine PNG van de miniatuur versleuteld bewaren.
+        final png = await img.toByteData(format: ui.ImageByteFormat.png);
+        if (png != null) {
+          await disk?.put(file, key, width, png.buffer.asUint8List());
+        }
+      }
+      return img;
     } catch (_) {
       return null;
     } finally {
@@ -87,6 +121,11 @@ class Thumbnails {
   static Future<ui.Image?> _loadVideo(
       File file, SecretKey key, int width, String id) async {
     final gen = _generation;
+    final cached = await _fromDisk(file, key, width, gen, id);
+    if (cached != null) {
+      _pending.remove(id);
+      return cached;
+    }
     await _acquire();
     try {
       final blocks = await VaultCrypto.openForBlocks(file, key);
@@ -96,6 +135,7 @@ class Thumbnails {
       final img = await _decode(r.jpg, width, gen, id);
       if (img != null) {
         _durations[file.path] = Duration(milliseconds: r.durationMs);
+        await disk?.put(file, key, width, r.jpg, durationMs: r.durationMs);
       }
       return img;
     } catch (_) {

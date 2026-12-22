@@ -1,12 +1,17 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:workmanager/workmanager.dart';
 
 import 'app_services.dart';
 import 'screens/home_screen.dart';
 import 'services/backup.dart';
+import 'services/thumb_disk_cache.dart';
+import 'services/thumbnails.dart';
 import 'services/storage.dart';
 import 'services/system_bridge.dart';
 import 'services/temp_files.dart';
@@ -29,6 +34,11 @@ Future<void> main() async {
   }
   await services.backup.load();
   TempFiles.stripMetadata = services.settings.stripMetadata;
+  // Versleutelde schijfcache voor miniaturen (begrensd op 300 MB).
+  final support = await getApplicationSupportDirectory();
+  Thumbnails.disk =
+      ThumbDiskCache(Directory(p.join(support.path, 'miniaturen')));
+  unawaited(Thumbnails.disk!.prune().catchError((_) => 0));
   // Prullenbak: items ouder dan 30 dagen opruimen (op de achtergrond).
   unawaited(services.trash
       .purgeExpired(services.known.paths)

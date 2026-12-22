@@ -14,6 +14,7 @@ import '../services/ftp_controller.dart';
 import '../services/intruders.dart';
 import '../services/settings.dart';
 import '../services/temp_files.dart';
+import '../services/thumbnails.dart';
 import '../widgets/app_logo.dart';
 import '../widgets/dialogs.dart';
 import '../widgets/vault_unlock.dart';
@@ -351,6 +352,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ? 'Uit'
                   : '"${p.basename(camera)}" — als de app open is en de kluis ontgrendeld'),
               onTap: _chooseCameraVault,
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_size_select_large_outlined),
+              title: const Text('Miniaturen wissen'),
+              subtitle: const Text(
+                  'Miniaturen worden versleuteld (met de sleutel van de kluis) '
+                  'bewaard zodat ze snel laden. Wissen maakt ruimte vrij; ze '
+                  'worden opnieuw gemaakt als je ze weer bekijkt.'),
+              onTap: () async {
+                await Thumbnails.disk?.clear();
+                Thumbnails.clear();
+                if (context.mounted) showMessage(context, 'Miniaturen gewist');
+              },
             ),
             ListTile(
               leading: const Icon(Icons.lock_outline),
