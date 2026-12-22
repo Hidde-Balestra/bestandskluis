@@ -15,6 +15,7 @@ class AppSettings extends ChangeNotifier {
   static const _faceDownKey = 'instellingen.vergrendelOmgedraaid';
   static const _lastVaultKey = 'instellingen.laatsteKluis';
   static const _slideKey = 'instellingen.diavoorstellingSeconden';
+  static const _mutedKey = 'instellingen.videoGedempt';
 
   /// Keuzes voor automatisch vergrendelen; 0 = nooit.
   static const autoLockChoices = [1, 5, 15, 30, 0];
@@ -32,6 +33,10 @@ class AppSettings extends ChangeNotifier {
   bool _lockOnFaceDown = false;
   String? _lastVault;
   int _slideSeconds = 4;
+  bool _videoMuted = false;
+
+  /// Video's zonder geluid afspelen (onthouden).
+  bool get videoMuted => _videoMuted;
 
   /// Locatie en EXIF uit foto's halen bij delen.
   bool get stripMetadata => _stripMetadata;
@@ -87,6 +92,7 @@ class AppSettings extends ChangeNotifier {
     _lockOnFaceDown = _prefs.getBool(_faceDownKey) ?? false;
     _lastVault = _prefs.getString(_lastVaultKey);
     _slideSeconds = _prefs.getInt(_slideKey) ?? 4;
+    _videoMuted = _prefs.getBool(_mutedKey) ?? false;
     notifyListeners();
   }
 
@@ -167,5 +173,11 @@ class AppSettings extends ChangeNotifier {
     _slideSeconds = v;
     notifyListeners();
     await _prefs.setInt(_slideKey, v);
+  }
+
+  Future<void> setVideoMuted(bool v) async {
+    _videoMuted = v;
+    notifyListeners();
+    await _prefs.setBool(_mutedKey, v);
   }
 }

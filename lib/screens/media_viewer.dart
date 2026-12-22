@@ -544,6 +544,8 @@ class _VideoViewState extends State<_VideoView> {
     _c.initialize().then((_) {
       if (!mounted) return;
       setState(() {});
+      // Gedempt of niet: zoals de laatste keer.
+      _c.setVolume(services.settings.videoMuted ? 0 : 1);
       if (widget.active) _c.play();
     }).catchError((Object e) {
       if (mounted) setState(() => _error = '$e');
@@ -581,6 +583,13 @@ class _VideoViewState extends State<_VideoView> {
   }
 
   void _toggle() => _c.value.isPlaying ? _c.pause() : _c.play();
+
+  Future<void> _toggleMute() async {
+    final muted = !services.settings.videoMuted;
+    await _c.setVolume(muted ? 0 : 1);
+    await services.settings.setVideoMuted(muted);
+    if (mounted) setState(() {});
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -655,6 +664,14 @@ class _VideoViewState extends State<_VideoView> {
                     ),
                   ),
                   Text(_fmt(dur), style: const TextStyle(color: Colors.white)),
+                  IconButton(
+                    color: Colors.white,
+                    tooltip: services.settings.videoMuted ? 'Geluid aan' : 'Dempen',
+                    icon: Icon(services.settings.videoMuted
+                        ? Icons.volume_off
+                        : Icons.volume_up),
+                    onPressed: _toggleMute,
+                  ),
                 ]),
               ),
             ),
