@@ -517,6 +517,9 @@ class _ClientTabState extends State<_ClientTab> {
               flex: 3,
               child: TextField(
                 controller: _host,
+                enableIMEPersonalizedLearning: !privateKeyboard,
+                enableSuggestions: !privateKeyboard,
+                autocorrect: !privateKeyboard,
                 keyboardType: TextInputType.url,
                 decoration: const InputDecoration(
                     labelText: 'Server', hintText: '192.168.1.10'),
@@ -549,6 +552,9 @@ class _ClientTabState extends State<_ClientTab> {
           if (!_anonymous) ...[
             TextField(
               controller: _user,
+              enableIMEPersonalizedLearning: !privateKeyboard,
+              enableSuggestions: !privateKeyboard,
+              autocorrect: !privateKeyboard,
               decoration: const InputDecoration(labelText: 'Gebruikersnaam'),
             ),
             TextField(

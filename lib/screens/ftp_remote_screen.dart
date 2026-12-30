@@ -79,7 +79,7 @@ class _FtpRemoteScreenState extends State<FtpRemoteScreen> {
   }
 
   Future<void> _download(RemoteEntry e) async {
-    final dir = Directory(p.join(await Storage.downloadDir(), 'Bestandskluis'));
+    final dir = Directory(await Storage.appDownloadDir());
     await dir.create(recursive: true);
     final target = VaultManager.uniqueFile(dir.path, e.name);
     setState(() {

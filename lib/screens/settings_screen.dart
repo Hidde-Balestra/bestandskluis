@@ -9,6 +9,7 @@ import 'dart:io';
 import '../services/camera_mover.dart';
 import '../services/storage.dart';
 import '../services/system_bridge.dart';
+import 'location_scan_screen.dart';
 import 'tools_screens.dart';
 import '../services/ftp_controller.dart';
 import '../services/intruders.dart';
@@ -184,6 +185,55 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (v != null) await settings.setAutoLockMinutes(v);
   }
 
+  Future<void> _chooseFailAction() async {
+    final v = await showDialog<FailAction>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: Text('Na meer dan ${AppSettings.failLimit} foute pogingen'),
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(24, 0, 24, 8),
+            child: Text(
+                'Telt foute wachtwoorden, pincodes en herstelcodes per kluis, ook '
+                'na een herstart. Een geslaagde ontgrendeling zet de teller op nul.'),
+          ),
+          RadioGroup<FailAction>(
+            groupValue: settings.failAction,
+            onChanged: (v) => Navigator.pop(ctx, v),
+            child: const Column(children: [
+              RadioListTile(value: FailAction.none, title: Text('Niets doen')),
+              RadioListTile(
+                  value: FailAction.panic,
+                  title: Text('Paniek'),
+                  subtitle: Text(
+                      'Alle kluizen op slot, miniaturen en tijdelijke bestanden '
+                      'gewist, vingerafdruksleutels verwijderd, app sluit')),
+              RadioListTile(
+                  value: FailAction.destroy,
+                  title: Text('Kluis vernietigen'),
+                  subtitle: Text(
+                      'De kluis wordt voorgoed onleesbaar en verwijderd. Ook met '
+                      'het juiste wachtwoord of de herstelcode is er daarna niets '
+                      'meer van terug te halen (alleen uit een back-up).')),
+            ]),
+          ),
+        ],
+      ),
+    );
+    if (v == null || !mounted) return;
+    if (v == FailAction.destroy) {
+      final ok = await confirmDialog(context,
+          title: 'Weet je het zeker?',
+          message: 'Na meer dan ${AppSettings.failLimit} foute pogingen wordt de '
+              'kluis definitief vernietigd. Zorg voor een back-up van wat je '
+              'niet kwijt wilt.',
+          confirm: 'Aanzetten',
+          destructive: true);
+      if (!ok) return;
+    }
+    await settings.setFailAction(v);
+  }
+
   static String _autoLockLabel(int m) => switch (m) {
         0 => 'Nooit',
         1 => 'Na 1 minuut op de achtergrond',
@@ -326,6 +376,54 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   'Leg de telefoon met het scherm naar beneden en alle kluizen gaan op slot'),
               value: settings.lockOnFaceDown,
               onChanged: settings.setLockOnFaceDown,
+            ),
+            ListTile(
+              leading: const Icon(Icons.gpp_maybe_outlined),
+              title: Text('Na meer dan ${AppSettings.failLimit} foute pogingen'),
+              subtitle: Text(switch (settings.failAction) {
+                FailAction.none => 'Niets doen',
+                FailAction.panic =>
+                  'Paniek: alles vergrendelen, sporen en vingerafdruksleutels wissen, app sluiten',
+                FailAction.destroy => 'De kluis voorgoed vernietigen',
+              }),
+              onTap: _chooseFailAction,
+            ),
+            ListTile(
+              leading: const Icon(Icons.travel_explore),
+              title: const Text('Locatie in foto\'s zoeken'),
+              subtitle: const Text(
+                  'Laat zien welke foto\'s een GPS-locatie bevatten en haalt die eruit'),
+              onTap: () => Navigator.push(context,
+                  MaterialPageRoute(builder: (_) => const LocationScanScreen())),
+            ),
+            SwitchListTile(
+              secondary: const Icon(Icons.hide_image_outlined),
+              title: const Text('Downloads verbergen voor de galerij'),
+              subtitle: const Text(
+                  'Onversleutelde downloads van Bestandskluis verschijnen niet in '
+                  'de galerij of Google Foto\'s'),
+              value: settings.hideFromGallery,
+              onChanged: (v) async {
+                await settings.setHideFromGallery(v);
+                Storage.hideFromGallery = v;
+                final dir = await Storage.appDownloadDir();
+                // Galerij bijwerken voor wat er al staat.
+                final files = Directory(dir)
+                    .listSync()
+                    .whereType<File>()
+                    .map((f) => f.path)
+                    .toList();
+                await SystemBridge.scanFiles(files);
+              },
+            ),
+            SwitchListTile(
+              secondary: const Icon(Icons.keyboard_outlined),
+              title: const Text('Privé-toetsenbordmodus'),
+              subtitle: const Text(
+                  'Je toetsenbord mag wat je in de app typt niet onthouden of '
+                  'voorstellen (namen, notities, links)'),
+              value: settings.privateKeyboard,
+              onChanged: settings.setPrivateKeyboard,
             ),
             SwitchListTile(
               secondary: const Icon(Icons.location_off_outlined),

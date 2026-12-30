@@ -1,4 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+/// Privé-toetsenbordmodus: het toetsenbord mag getypte woorden niet onthouden
+/// of voorstellen (gezet vanuit de instellingen).
+bool privateKeyboard = true;
 
 Future<String?> askText(BuildContext context,
     {required String title,
@@ -17,6 +22,9 @@ Future<String?> askText(BuildContext context,
       content: TextField(
         controller: c,
         autofocus: true,
+        enableIMEPersonalizedLearning: !privateKeyboard,
+        enableSuggestions: !privateKeyboard,
+        autocorrect: !privateKeyboard,
         decoration: InputDecoration(labelText: label),
         onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
       ),
@@ -119,6 +127,9 @@ class _PasswordDialogState extends State<_PasswordDialog> {
             controller: _a,
             autofocus: true,
             obscureText: _hide,
+            enableIMEPersonalizedLearning: false,
+            enableSuggestions: false,
+            autocorrect: false,
             decoration: InputDecoration(
               labelText: 'Wachtwoord',
               suffixIcon: IconButton(
@@ -132,6 +143,9 @@ class _PasswordDialogState extends State<_PasswordDialog> {
             TextField(
               controller: _b,
               obscureText: _hide,
+              enableIMEPersonalizedLearning: false,
+              enableSuggestions: false,
+              autocorrect: false,
               decoration:
                   const InputDecoration(labelText: 'Herhaal wachtwoord'),
               onSubmitted: (_) => _submit(),
@@ -204,3 +218,91 @@ void showError(BuildContext context, Object e) {
 
 void showMessage(BuildContext context, String msg) =>
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+
+/// Teruggegeven door [askPin] als de gebruiker het wachtwoord wil gebruiken.
+const askPinUsePassword = '\u0000wachtwoord';
+
+/// Pincode vragen (cijfers). Geeft de pincode, [askPinUsePassword] of null.
+Future<String?> askPin(BuildContext context,
+    {required String title, String? message, bool repeat = false}) {
+  return showDialog<String>(
+    context: context,
+    builder: (ctx) => _PinDialog(title: title, message: message, repeat: repeat),
+  );
+}
+
+class _PinDialog extends StatefulWidget {
+  const _PinDialog({required this.title, this.message, this.repeat = false});
+  final String title;
+  final String? message;
+  final bool repeat;
+  @override
+  State<_PinDialog> createState() => _PinDialogState();
+}
+
+class _PinDialogState extends State<_PinDialog> {
+  final _a = TextEditingController();
+  final _b = TextEditingController();
+  String? _error;
+
+  void _submit() {
+    if (!RegExp(r'^\d{4,12}$').hasMatch(_a.text)) {
+      setState(() => _error = 'Gebruik 4 tot 12 cijfers');
+      return;
+    }
+    if (widget.repeat && _a.text != _b.text) {
+      setState(() => _error = 'Pincodes komen niet overeen');
+      return;
+    }
+    Navigator.pop(context, _a.text);
+  }
+
+  Widget _field(TextEditingController c, String label,
+          {bool autofocus = false, bool last = true}) =>
+      TextField(
+        controller: c,
+        autofocus: autofocus,
+        obscureText: true,
+        keyboardType: TextInputType.number,
+        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+        maxLength: 12,
+        enableIMEPersonalizedLearning: false,
+        enableSuggestions: false,
+        autocorrect: false,
+        textAlign: TextAlign.center,
+        style: const TextStyle(fontSize: 24, letterSpacing: 8),
+        decoration: InputDecoration(labelText: label, counterText: ''),
+        onSubmitted: (_) => last ? _submit() : null,
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.title),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        if (widget.message != null) ...[
+          Text(widget.message!),
+          const SizedBox(height: 8),
+        ],
+        _field(_a, 'Pincode', autofocus: true, last: !widget.repeat),
+        if (widget.repeat) _field(_b, 'Herhaal pincode'),
+        if (_error != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(_error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error)),
+          ),
+      ]),
+      actions: [
+        if (!widget.repeat)
+          TextButton(
+              onPressed: () => Navigator.pop(context, askPinUsePassword),
+              child: const Text('Wachtwoord gebruiken')),
+        TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Annuleren')),
+        FilledButton(onPressed: _submit, child: const Text('OK')),
+      ],
+    );
+  }
+}

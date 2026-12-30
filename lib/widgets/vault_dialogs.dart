@@ -1,15 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'package:intl/intl.dart';
+
 import '../app_services.dart';
+import '../services/vault_security.dart';
 import 'dialogs.dart';
 import 'vault_unlock.dart';
 
-/// Vraagt of ook de bestandsnamen versleuteld moeten worden. Null =
+/// Instellingen voor een nieuwe kluis.
+typedef VaultOptions = ({bool names, bool folders});
+
+/// Vraagt of ook bestands- en mapnamen versleuteld moeten worden. Null =
 /// geannuleerd.
-Future<bool?> askEncryptNames(BuildContext context) {
+Future<VaultOptions?> askEncryptNames(BuildContext context) {
   var names = true;
-  return showDialog<bool>(
+  var folders = true;
+  return showDialog<VaultOptions>(
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setState) => AlertDialog(
@@ -20,9 +27,20 @@ Future<bool?> askEncryptNames(BuildContext context) {
             title: const Text('Ook bestandsnamen versleutelen'),
             subtitle: const Text(
                 'Zonder wachtwoord is dan ook niet te zien hoe bestanden heten. '
-                'Mapnamen blijven leesbaar. Namen mogen maximaal ongeveer 150 tekens zijn.'),
+                'Namen mogen maximaal ongeveer 150 tekens zijn.'),
             value: names,
-            onChanged: (v) => setState(() => names = v),
+            onChanged: (v) => setState(() {
+              names = v;
+              if (!v) folders = false;
+            }),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Ook mapnamen versleutelen'),
+            subtitle: const Text(
+                'Ook de namen van mappen in de kluis zijn dan onleesbaar.'),
+            value: folders,
+            onChanged: names ? (v) => setState(() => folders = v) : null,
           ),
         ]),
         actions: [
@@ -30,7 +48,8 @@ Future<bool?> askEncryptNames(BuildContext context) {
               onPressed: () => Navigator.pop(ctx),
               child: const Text('Annuleren')),
           FilledButton(
-              onPressed: () => Navigator.pop(ctx, names),
+              onPressed: () =>
+                  Navigator.pop(ctx, (names: names, folders: folders)),
               child: const Text('Volgende')),
         ],
       ),
@@ -103,12 +122,94 @@ Future<bool> recoverVault(BuildContext context, String root) async {
       (_) => services.vaults.unlockWithRecoveryCode(root, code));
   if (!context.mounted) return false;
   if (ok != true) {
-    if (ok == false) await registerFailedAttempt(context, root);
+    if (ok == false) await registerFailedAttempt(root, method: 'herstelcode');
     if (context.mounted) showMessage(context, 'Onjuiste herstelcode');
     return false;
   }
   await services.known.add(root);
+  await registerSuccess(root, 'herstelcode');
   if (!context.mounted) return true;
   await changeVaultPassword(context, root, title: 'Stel een nieuw wachtwoord in');
   return true;
+}
+
+/// Pincode instellen of wijzigen voor een (ontgrendelde) kluis.
+Future<void> setupPin(BuildContext context, String root) async {
+  final key = services.vaults.keyFor(root);
+  if (key == null) return;
+  final pin = await askPin(context,
+      title: 'Pincode instellen',
+      message: 'Kies 4 tot 12 cijfers. Na ${VaultSecurity.maxPinFailures} '
+          'foute pogingen werkt de pincode niet meer en is het wachtwoord nodig.',
+      repeat: true);
+  if (pin == null || pin == askPinUsePassword || !context.mounted) return;
+  final ok = await runWithProgress(context, 'Pincode opslaan…', (_) async {
+    await services.security.setPin(root, pin, key);
+    return true;
+  });
+  if (ok == true && context.mounted) {
+    showMessage(context, 'Pincode ingesteld');
+  }
+}
+
+Future<void> removePin(BuildContext context, String root) async {
+  await services.security.removePin(root);
+  if (context.mounted) showMessage(context, 'Pincode verwijderd');
+}
+
+Future<void> toggleTwoStep(BuildContext context, String root) async {
+  final on = !await services.security.twoStep(root);
+  if (on && !await services.biometric.available()) {
+    if (context.mounted) {
+      showMessage(context,
+          'Stel eerst een schermvergrendeling (en vingerafdruk) in op je telefoon.');
+    }
+    return;
+  }
+  await services.security.setTwoStep(root, on);
+  if (context.mounted) {
+    showMessage(
+        context,
+        on
+            ? 'Twee stappen aan: altijd eerst je vingerafdruk of telefoonslot, '
+                'daarna je pincode of wachtwoord.'
+            : 'Twee stappen uit');
+  }
+}
+
+/// Logboek van ontgrendelpogingen van een kluis.
+Future<void> showUnlockLog(BuildContext context, String root) async {
+  final events = await services.security.log(root);
+  if (!context.mounted) return;
+  final fmt = DateFormat('d MMM yyyy HH:mm:ss', services.settings.language);
+  String method(String m) => switch (m) {
+        'vingerafdruk' => 'Vingerafdruk',
+        'telefoonslot' => 'Telefoonslot',
+        'pincode' => 'Pincode',
+        'herstelcode' => 'Herstelcode',
+        _ => 'Wachtwoord',
+      };
+  await Navigator.push(
+    context,
+    MaterialPageRoute(
+      builder: (ctx) => Scaffold(
+        appBar: AppBar(title: const Text('Ontgrendellogboek')),
+        body: events.isEmpty
+            ? const Center(child: Text('Nog niets vastgelegd'))
+            : ListView(children: [
+                for (final e in events)
+                  ListTile(
+                    leading: Icon(
+                        e.success ? Icons.lock_open : Icons.block,
+                        color: e.success
+                            ? Colors.green
+                            : Theme.of(ctx).colorScheme.error),
+                    title: Text(
+                        '${method(e.method)} — ${e.success ? 'geopend' : 'mislukt'}'),
+                    subtitle: Text(fmt.format(e.time)),
+                  ),
+              ]),
+      ),
+    ),
+  );
 }

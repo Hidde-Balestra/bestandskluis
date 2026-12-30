@@ -64,7 +64,12 @@ class FileOps {
         }
         return;
       }
-      final target = Directory(VaultManager.uniqueFile(destDir, name).path);
+      // Mapnaam: leesbaar maken (uit een kluis) en zo nodig versleutelen.
+      final plain = srcRoot == null
+          ? name
+          : VaultCrypto.plainFolderName(name, vaults.keyFor(srcRoot));
+      final destKey = destRoot == null ? null : vaults.keyFor(destRoot);
+      final target = Directory(_uniqueFolder(destDir, plain, destKey));
       await target.create();
       await for (final child in item.list(followLinks: false)) {
         if (p.basename(child.path) == VaultManager.markerName) continue;
@@ -110,6 +115,18 @@ class FileOps {
     if (move) await item.delete();
   }
 
+  /// Pad voor een nieuwe map [plain] in [dir] dat nog niet bestaat
+  /// (versleuteld als [key] mapnamen versleutelt).
+  static String _uniqueFolder(String dir, String plain, SecretKey? key) {
+    for (var i = 0;; i++) {
+      final candidate = i == 0 ? plain : '$plain ($i)';
+      final path = p.join(dir, VaultCrypto.folderName(candidate, key));
+      if (FileSystemEntity.typeSync(path) == FileSystemEntityType.notFound) {
+        return path;
+      }
+    }
+  }
+
   static Future<bool> _tryRename(FileSystemEntity e, String target) async {
     try {
       await e.rename(target);
@@ -139,12 +156,16 @@ class FileOps {
     final name = p.basename(e.path);
     final inVault = vaults.vaultRootFor(e.parent.path) != null;
     final key = vaults.keyForDir(e.parent.path);
-    if (VaultCrypto.hasEncryptedName(name) && key == null) {
+    if ((VaultCrypto.hasEncryptedName(name) ||
+            VaultCrypto.hasEncryptedFolderName(name)) &&
+        key == null) {
       throw StateError('Ontgrendel de kluis eerst');
     }
     final real = (e is File && inVault && VaultCrypto.isEncryptedName(name))
         ? VaultCrypto.encryptedName(newName, key)
-        : newName;
+        : (e is Directory && inVault && !vaults.isVaultRoot(e.path))
+            ? VaultCrypto.folderName(newName, key)
+            : newName;
     final target = p.join(e.parent.path, real);
     if (await FileSystemEntity.type(target) != FileSystemEntityType.notFound) {
       throw StateError('Er bestaat al een item met deze naam');

@@ -67,6 +67,41 @@ class VaultManager extends ChangeNotifier implements VaultAccess {
     return root == null ? null : keyFor(root);
   }
 
+  /// Leesbare naam van een map of bestand op [path] (versleutelde namen
+  /// alleen met een ontgrendelde kluis).
+  String displayName(String path) {
+    final name = p.basename(path);
+    final root = vaultRootFor(p.dirname(path));
+    if (root == null) return name;
+    final key = keyFor(root);
+    if (VaultCrypto.hasEncryptedFolderName(name)) {
+      return VaultCrypto.plainFolderName(name, key);
+    }
+    if (VaultCrypto.isEncryptedName(name)) return VaultCrypto.plainName(name, key);
+    return name;
+  }
+
+  /// Leesbaar pad: versleutelde mapnamen binnen een kluis ontsleuteld.
+  String displayPath(String path) {
+    final root = vaultRootFor(path);
+    if (root == null) return path;
+    final key = keyFor(root);
+    if (!VaultCrypto.foldersEncrypted(key)) return path;
+    final rel = p.relative(path, from: root);
+    if (rel == '.') return path;
+    return p.joinAll([
+      root,
+      for (final s in p.split(rel)) VaultCrypto.plainFolderName(s, key),
+    ]);
+  }
+
+  /// Naam op schijf voor een nieuwe map [plain] in [parentDir].
+  String folderNameIn(String parentDir, String plain) {
+    final root = vaultRootFor(parentDir);
+    if (root == null) return plain;
+    return VaultCrypto.folderName(plain, keyFor(root));
+  }
+
   Future<Map<String, dynamic>> _readMarker(String root) async {
     final raw = await File(p.join(root, markerName)).readAsString();
     return jsonDecode(raw) as Map<String, dynamic>;
@@ -86,6 +121,7 @@ class VaultManager extends ChangeNotifier implements VaultAccess {
     return VaultInfo(
       version: m['versie'] as int? ?? 1,
       encryptedNames: m['namen'] == true,
+      encryptedFolders: m['namen'] == true && m['mappen'] == true,
       hasRecoveryCode: m['herstel'] != null,
     );
   }
@@ -97,7 +133,9 @@ class VaultManager extends ChangeNotifier implements VaultAccess {
   /// uit het wachtwoord. Zo kan het wachtwoord later worden gewijzigd zonder
   /// alle bestanden opnieuw te versleutelen.
   Future<void> create(String dir, String password,
-      {bool encryptNames = false, VaultProgress? onProgress}) async {
+      {bool encryptNames = false,
+      bool encryptFolders = false,
+      VaultProgress? onProgress}) async {
     dir = _norm(dir);
     if (password.isEmpty) {
       throw ArgumentError('Wachtwoord mag niet leeg zijn');
@@ -120,7 +158,8 @@ class VaultManager extends ChangeNotifier implements VaultAccess {
       'salt': base64.encode(salt),
       'sleutel': await VaultCrypto.wrapKey(kek, master),
       'controle': await VaultCrypto.makeCheck(SecretKey(master)),
-      'namen': encryptNames,
+      'namen': encryptNames || encryptFolders,
+      'mappen': encryptFolders,
     };
     await _writeMarker(dir, marker);
     await _setKey(dir, master, marker);
@@ -132,7 +171,8 @@ class VaultManager extends ChangeNotifier implements VaultAccess {
     final names = marker['namen'] == true
         ? await VaultCrypto.deriveNamesKey(SecretKey(master))
         : null;
-    _keys[root] = VaultCrypto.vaultKey(master, names: names);
+    _keys[root] = VaultCrypto.vaultKey(master,
+        names: names, folders: marker['mappen'] == true);
     notifyListeners();
   }
 
@@ -276,8 +316,38 @@ class VaultManager extends ChangeNotifier implements VaultAccess {
       onProgress?.call(i, files.length, p.basename(f.path));
       await encryptInto(f, f.parent.path, key, deleteSource: true);
     }
+    await _renameFolders(root, key, encrypt: true);
     onProgress?.call(files.length, files.length, '');
     return files.length;
+  }
+
+  /// Mapnamen versleutelen (of terugzetten), diepste mappen eerst zodat de
+  /// paden onderweg kloppen. Doet niets als de kluis mapnamen niet versleutelt.
+  static Future<void> _renameFolders(String root, SecretKey key,
+      {required bool encrypt}) async {
+    if (!VaultCrypto.foldersEncrypted(key)) return;
+    final dirs = <Directory>[];
+    await for (final e in Directory(root).list(recursive: true, followLinks: false)) {
+      if (e is! Directory) continue;
+      final parts = p.split(p.relative(e.path, from: root));
+      if (parts.contains(trashDirName) || parts.first.startsWith('.')) continue;
+      dirs.add(e);
+    }
+    dirs.sort((a, b) => b.path.length.compareTo(a.path.length));
+    for (final d in dirs) {
+      final name = p.basename(d.path);
+      final isEnc = VaultCrypto.hasEncryptedFolderName(name);
+      if (encrypt == isEnc) continue;
+      final target = encrypt
+          ? VaultCrypto.folderName(name, key)
+          : VaultCrypto.plainFolderName(name, key);
+      if (target == name) continue;
+      final dest = p.join(p.dirname(d.path), target);
+      if (await FileSystemEntity.type(dest) != FileSystemEntityType.notFound) {
+        continue; // naam al bezet: laten staan
+      }
+      await d.rename(dest);
+    }
   }
 
   /// Ontsleutelt de hele kluis permanent en verwijdert het kluisbestand.
@@ -291,6 +361,7 @@ class VaultManager extends ChangeNotifier implements VaultAccess {
       onProgress?.call(i, files.length, p.basename(f.path));
       await decryptInto(f, f.parent.path, key, deleteSource: true);
     }
+    await _renameFolders(root, key, encrypt: false);
     // De prullenbak van de kluis is niet meer te ontsleutelen: weg ermee.
     final trash = Directory(p.join(root, trashDirName));
     if (await trash.exists()) await trash.delete(recursive: true);
@@ -298,6 +369,23 @@ class VaultManager extends ChangeNotifier implements VaultAccess {
     _keys.remove(root);
     notifyListeners();
     onProgress?.call(files.length, files.length, '');
+  }
+
+  /// Vernietigt een kluis: eerst het kluisbestand (met de ingepakte
+  /// sleutels) weg, waardoor alles direct onleesbaar is, daarna de bestanden.
+  Future<void> destroy(String root) async {
+    root = _norm(root);
+    final marker = File(p.join(root, markerName));
+    if (await marker.exists()) {
+      // Overschrijven en verwijderen.
+      final len = await marker.length();
+      await marker.writeAsBytes(VaultCrypto.randomBytes(len), flush: true);
+      await marker.delete();
+    }
+    _keys.remove(root);
+    notifyListeners();
+    final d = Directory(root);
+    if (await d.exists()) await d.delete(recursive: true);
   }
 
   /// Versleutelt [source] naar map [targetDir]. Geeft het nieuwe bestand.
@@ -351,8 +439,10 @@ class VaultInfo {
   const VaultInfo(
       {required this.version,
       required this.encryptedNames,
+      this.encryptedFolders = false,
       required this.hasRecoveryCode});
   final int version;
   final bool encryptedNames;
+  final bool encryptedFolders;
   final bool hasRecoveryCode;
 }

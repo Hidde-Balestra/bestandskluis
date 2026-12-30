@@ -141,6 +141,10 @@ class SystemBridge {
     }
   }
 
+  /// Laat Android de galerij bijwerken voor deze bestanden.
+  static Future<void> scanFiles(List<String> paths) =>
+      _call('scanBestanden', paths);
+
   /// App naar de achtergrond in plaats van afsluiten.
   static Future<void> moveToBack() => _call('naarAchtergrond');
 }

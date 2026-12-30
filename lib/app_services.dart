@@ -8,6 +8,7 @@ import 'services/biometric_unlock.dart';
 import 'services/intruders.dart';
 import 'services/known_vaults.dart';
 import 'services/settings.dart';
+import 'services/vault_security.dart';
 import 'services/file_tools.dart';
 import 'services/storage.dart';
 import 'services/trash.dart';
@@ -40,6 +41,7 @@ class AppServices {
   final biometric = BiometricUnlock();
   final intruders = Intruders();
   final backup = BackupService();
+  final security = VaultSecurity();
 
   /// Klembord voor kopiëren/knippen in de bestandsbrowser.
   List<FileSystemEntity> clipboard = [];

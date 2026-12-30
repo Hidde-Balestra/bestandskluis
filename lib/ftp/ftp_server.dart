@@ -412,7 +412,10 @@ class _Session {
       case 'MKD':
       case 'XMKD':
         final vp = _abs(arg);
-        await Directory(_real(vp)).create();
+        final parent = _real(p.posix.dirname(vp));
+        await Directory(
+                p.join(parent, _newFolderName(parent, p.posix.basename(vp))))
+            .create();
         _reply(257, '"$vp" aangemaakt');
       case 'RMD':
       case 'XRMD':
@@ -514,12 +517,30 @@ class _Session {
             (m != segs.length - 1 || !markerAllowed || !_mayTouchMarker))) {
       throw _FtpError(550, 'Niet toegestaan');
     }
-    final real = p.normalize(p.joinAll([root, ...segs]));
-    if (real != root && !p.isWithin(root, real)) {
+    final raw = p.normalize(p.joinAll([root, ...segs]));
+    if (raw != root && !p.isWithin(root, raw)) {
       throw _FtpError(550, 'Niet toegestaan');
     }
-    return real;
+    // In een ontgrendelde kluis met versleutelde mapnamen: leesbare namen
+    // omzetten naar de namen op schijf (bestaande mappen).
+    if (!cfg.decryptVaults) return raw;
+    var cur = root;
+    for (final s in segs) {
+      final key = _keyForDir(cur);
+      final enc = VaultCrypto.foldersEncrypted(key)
+          ? p.join(cur, VaultCrypto.folderName(s, key))
+          : null;
+      cur = enc != null && FileSystemEntity.isDirectorySync(enc)
+          ? enc
+          : p.join(cur, s);
+    }
+    return p.normalize(cur);
   }
+
+  /// Echte naam voor een nieuwe map [name] in [realParent].
+  String _newFolderName(String realParent, String name) => cfg.decryptVaults
+      ? VaultCrypto.folderName(name, _keyForDir(realParent))
+      : name;
 
   /// Sleutel als [realDir] in een ontgrendelde kluis ligt.
   SecretKey? _keyForDir(String realDir) {
@@ -586,7 +607,14 @@ class _Session {
       try {
         final st = await e.stat();
         final isDir = st.type == FileSystemEntityType.directory;
-        if (!isDir && key != null && VaultCrypto.isEncryptedName(name)) {
+        if (isDir && key != null && VaultCrypto.hasEncryptedFolderName(name)) {
+          out.add(_Entry(
+              name: VaultCrypto.plainFolderName(name, key),
+              real: e.path,
+              isDir: true,
+              size: 0,
+              modified: st.modified));
+        } else if (!isDir && key != null && VaultCrypto.isEncryptedName(name)) {
           out.add(_Entry(
               name: VaultCrypto.plainName(name, key),
               real: e.path,
@@ -862,7 +890,10 @@ class _Session {
       dest = from.decrypt
           ? p.join(p.dirname(toReal),
               VaultCrypto.encryptedName(p.basename(toReal), from.key))
-          : toReal;
+          : from.isDir
+              ? p.join(p.dirname(toReal),
+                  _newFolderName(p.dirname(toReal), p.basename(toReal)))
+              : toReal;
     } on StateError catch (e) {
       throw _FtpError(553, e.message);
     }

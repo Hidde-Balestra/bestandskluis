@@ -60,7 +60,7 @@ class _ShareTargetScreenState extends State<ShareTargetScreen> {
   }
 
   Future<void> _saveToDownloads() async {
-    final dir = Directory(p.join(await Storage.downloadDir(), 'Bestandskluis'));
+    final dir = Directory(await Storage.appDownloadDir());
     await dir.create(recursive: true);
     for (final f in _files) {
       final target = VaultManager.uniqueFile(dir.path, p.basename(f.path));

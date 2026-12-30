@@ -133,6 +133,9 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     child: TextField(
                       controller: _text,
+                      enableIMEPersonalizedLearning: !privateKeyboard,
+                      enableSuggestions: !privateKeyboard,
+                      autocorrect: !privateKeyboard,
                       readOnly: !_editing,
                       autofocus: _editing && _saved.isEmpty,
                       maxLines: null,

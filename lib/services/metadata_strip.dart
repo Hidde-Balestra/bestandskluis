@@ -64,6 +64,159 @@ class MetadataStrip {
     return null;
   }
 
+  // --- Alleen de GPS-locatie ----------------------------------------------------
+
+  /// Plek van het EXIF-blok (TIFF-kop) in een JPEG, of null.
+  static ({int tiff, int end})? _exif(Uint8List b) {
+    if (!_isJpeg(b)) return null;
+    var i = 2;
+    while (i + 4 <= b.length && b[i] == 0xFF) {
+      final marker = b[i + 1];
+      if (marker == 0xDA || marker == 0xD9) break;
+      final len = (b[i + 2] << 8) | b[i + 3];
+      if (marker == 0xE1 &&
+          i + 10 <= b.length &&
+          String.fromCharCodes(b.sublist(i + 4, i + 8)) == 'Exif') {
+        return (tiff: i + 10, end: (i + 2 + len).clamp(0, b.length));
+      }
+      i += 2 + len;
+    }
+    return null;
+  }
+
+  static const _typeSize = {1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 7: 1, 9: 4, 10: 8};
+
+  /// Plek van de GPS-gegevens (GPS-IFD) in een JPEG, of null.
+  static ({int tiff, int end, bool le, int gps})? _gpsIfd(Uint8List b) {
+    final ex = _exif(b);
+    if (ex == null) return null;
+    final t = ex.tiff, end = ex.end;
+    if (t + 8 > end) return null;
+    final le = b[t] == 0x49;
+    int u16(int o) => le ? b[o] | (b[o + 1] << 8) : (b[o] << 8) | b[o + 1];
+    int u32(int o) => le
+        ? b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)
+        : (b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3];
+    final ifd0 = t + u32(t + 4);
+    if (ifd0 + 2 > end) return null;
+    final n = u16(ifd0);
+    for (var k = 0; k < n; k++) {
+      final e = ifd0 + 2 + k * 12;
+      if (e + 12 > end) return null;
+      if (u16(e) == 0x8825) {
+        final gps = t + u32(e + 8);
+        if (gps + 2 > end) return null;
+        return (tiff: t, end: end, le: le, gps: gps);
+      }
+    }
+    return null;
+  }
+
+  /// GPS-positie in een JPEG (graden), of null als er geen locatie in staat.
+  static ({double lat, double lng})? readGps(Uint8List b) {
+    final g = _gpsIfd(b);
+    if (g == null) return null;
+    final le = g.le, t = g.tiff, end = g.end;
+    int u16(int o) => le ? b[o] | (b[o + 1] << 8) : (b[o] << 8) | b[o + 1];
+    int u32(int o) => le
+        ? b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)
+        : (b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3];
+    final n = u16(g.gps);
+    String? latRef, lngRef;
+    double? lat, lng;
+    double rationals(int off) {
+      double r(int o) {
+        final d = u32(o + 4);
+        return d == 0 ? 0 : u32(o) / d;
+      }
+      return r(off) + r(off + 8) / 60 + r(off + 16) / 3600;
+    }
+
+    for (var k = 0; k < n; k++) {
+      final e = g.gps + 2 + k * 12;
+      if (e + 12 > end) break;
+      final tag = u16(e);
+      if (tag == 1 || tag == 3) {
+        final ref = String.fromCharCode(b[e + 8]);
+        if (tag == 1) {
+          latRef = ref;
+        } else {
+          lngRef = ref;
+        }
+      } else if ((tag == 2 || tag == 4) && u16(e + 2) == 5) {
+        final off = t + u32(e + 8);
+        if (off + 24 > end) continue;
+        if (tag == 2) {
+          lat = rationals(off);
+        } else {
+          lng = rationals(off);
+        }
+      }
+    }
+    if (lat == null || lng == null || (lat == 0 && lng == 0)) return null;
+    return (
+      lat: latRef == 'S' ? -lat : lat,
+      lng: lngRef == 'W' ? -lng : lng,
+    );
+  }
+
+  /// JPEG zonder GPS-locatie; al het andere (datum, camera, draaiing) blijft
+  /// staan en de foto wordt niet opnieuw opgeslagen. De GPS-gegevens worden
+  /// met nullen overschreven en de GPS-lijst leeg gemaakt. Ook een
+  /// XMP-blok met locatie wordt weggelaten. Null als er niets te doen was.
+  static Uint8List? removeGps(Uint8List input) {
+    var b = Uint8List.fromList(input);
+    var changed = false;
+    final g = _gpsIfd(b);
+    if (g != null) {
+      final le = g.le, t = g.tiff, end = g.end;
+      int u16(int o) => le ? b[o] | (b[o + 1] << 8) : (b[o] << 8) | b[o + 1];
+      int u32(int o) => le
+          ? b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)
+          : (b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3];
+      final n = u16(g.gps);
+      if (n > 0) {
+        for (var k = 0; k < n; k++) {
+          final e = g.gps + 2 + k * 12;
+          if (e + 12 > end) break;
+          final size = (_typeSize[u16(e + 2)] ?? 1) * u32(e + 4);
+          if (size > 4) {
+            final off = t + u32(e + 8);
+            if (off >= 0 && off + size <= end) b.fillRange(off, off + size, 0);
+          }
+        }
+        final last = (g.gps + 2 + n * 12 + 4).clamp(0, end);
+        b.fillRange(g.gps, last, 0); // aantal = 0: lege GPS-lijst
+        changed = true;
+      }
+    }
+    // XMP met locatie (bijv. exif:GPSLatitude) weglaten.
+    final out = BytesBuilder(copy: false)..add([0xFF, 0xD8]);
+    var i = 2;
+    while (i + 4 <= b.length && b[i] == 0xFF) {
+      final marker = b[i + 1];
+      if (marker == 0xDA) break;
+      final len = (b[i + 2] << 8) | b[i + 3];
+      final next = i + 2 + len;
+      if (next > b.length) break;
+      final seg = Uint8List.sublistView(b, i, next);
+      final isXmpGps = marker == 0xE1 &&
+          String.fromCharCodes(seg.sublist(4, seg.length.clamp(4, 40)))
+              .startsWith('http://ns.adobe.com/xap') &&
+          String.fromCharCodes(seg).contains('GPSLatitude');
+      if (isXmpGps) {
+        changed = true;
+      } else {
+        out.add(seg);
+      }
+      i = next;
+    }
+    out.add(Uint8List.sublistView(b, i));
+    if (!changed) return null;
+    b = out.takeBytes();
+    return b;
+  }
+
   /// JPEG zonder metadatasegmenten (ICC-kleurprofiel blijft).
   static Uint8List stripJpeg(Uint8List b) {
     if (!_isJpeg(b)) return b;

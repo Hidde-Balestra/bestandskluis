@@ -14,6 +14,7 @@ import '../util/format.dart';
 import '../widgets/dialogs.dart';
 import '../widgets/encrypted_thumb.dart';
 import '../widgets/media_items.dart';
+import 'location_scan_screen.dart';
 import 'media_viewer.dart';
 
 class GalleryScreen extends StatefulWidget {
@@ -485,6 +486,13 @@ class _GalleryScreenState extends State<GalleryScreen> {
               ],
             )
           : AppBar(title: const Text('Galerij'), actions: [
+              IconButton(
+                  tooltip: 'Locatie in foto\'s',
+                  icon: const Icon(Icons.travel_explore),
+                  onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                          builder: (_) => const LocationScanScreen()))),
               if (_vaultMode ? _vaultFiles.isNotEmpty : _assets.isNotEmpty)
                 IconButton(
                     tooltip: 'Alles selecteren',

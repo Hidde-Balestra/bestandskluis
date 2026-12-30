@@ -57,15 +57,86 @@ class VaultCrypto {
   /// met versleutelde namen.
   static final _namesKeys = Expando<SecretKeyData>('namen');
 
-  /// Kluissleutel maken; met [names] worden bestandsnamen versleuteld.
-  static SecretKey vaultKey(List<int> master, {SecretKeyData? names}) {
+  /// Kluizen waarvan ook de mapnamen versleuteld zijn.
+  static final _folderKeys = Expando<bool>('mappen');
+
+  /// Extensie van mappen met een versleutelde naam.
+  static const folderExtension = '.bkd';
+  static final List<int> _folderAad = utf8.encode('bestandskluis-map-v1');
+
+  /// Kluissleutel maken; met [names] worden bestandsnamen versleuteld en met
+  /// [folders] (en [names]) ook mapnamen.
+  static SecretKey vaultKey(List<int> master,
+      {SecretKeyData? names, bool folders = false}) {
     final key = SecretKeyData(master);
     if (names != null) _namesKeys[key] = names;
+    if (names != null && folders) _folderKeys[key] = true;
     return key;
   }
 
   static SecretKeyData? _namesKey(SecretKey? key) =>
       key == null ? null : _namesKeys[key];
+
+  /// Of deze kluissleutel ook mapnamen versleutelt.
+  static bool foldersEncrypted(SecretKey? key) =>
+      key != null && _folderKeys[key] == true && _namesKey(key) != null;
+
+  /// Map met een versleutelde naam.
+  static bool hasEncryptedFolderName(String name) =>
+      _endsWith(name, folderExtension);
+
+  static String _encrypt(String plain, SecretKeyData names, List<int> aad, String ext) {
+    final clear = utf8.encode(plain);
+    // Nonce = HMAC(naam, context): deterministisch en per soort verschillend.
+    final nonce = _hmacSync
+        .calculateMacSync([...aad, 0, ...clear], secretKeyData: names, nonce: const [])
+        .bytes
+        .sublist(0, 12);
+    final box = _aesSync.encryptSync(clear,
+        secretKeyData: names, nonce: nonce, aad: aad);
+    final encoded = base64Url
+        .encode([...nonce, ...box.cipherText, ...box.mac.bytes])
+        .replaceAll('=', '');
+    final result = '$encoded$ext';
+    if (result.length > maxNameBytes) {
+      throw StateError('Name is too long for a vault with encrypted names '
+          '(about 150 characters at most)');
+    }
+    return result;
+  }
+
+  static String? _decrypt(String real, SecretKeyData names, List<int> aad, String ext) {
+    try {
+      final raw = base64Url.decode(
+          base64Url.normalize(real.substring(0, real.length - ext.length)));
+      if (raw.length < 12 + tagLength) return null;
+      final clear = _aesSync.decryptSync(
+        SecretBox(raw.sublist(12, raw.length - tagLength),
+            nonce: raw.sublist(0, 12),
+            mac: Mac(raw.sublist(raw.length - tagLength))),
+        secretKeyData: names,
+        aad: aad,
+      );
+      return utf8.decode(clear);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Naam op schijf voor een map in een kluis: versleuteld als de kluis
+  /// mapnamen versleutelt, anders ongewijzigd.
+  static String folderName(String plain, SecretKey? key) {
+    if (!foldersEncrypted(key)) return plain;
+    return _encrypt(plain, _namesKey(key)!, _folderAad, folderExtension);
+  }
+
+  /// Leesbare naam van een map (zonder sleutel: ongewijzigd).
+  static String plainFolderName(String real, [SecretKey? key]) {
+    if (!hasEncryptedFolderName(real)) return real;
+    final names = _namesKey(key);
+    if (names == null) return real;
+    return _decrypt(real, names, _folderAad, folderExtension) ?? real;
+  }
 
   /// Oorspronkelijke naam van een versleuteld bestand. Bij een versleutelde
   /// naam is [key] nodig; zonder (juiste) sleutel komt de naam ongewijzigd

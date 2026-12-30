@@ -16,6 +16,13 @@ class AppSettings extends ChangeNotifier {
   static const _lastVaultKey = 'instellingen.laatsteKluis';
   static const _slideKey = 'instellingen.diavoorstellingSeconden';
   static const _mutedKey = 'instellingen.videoGedempt';
+  static const _failActionKey = 'instellingen.naFoutePogingen';
+  static const _noMediaKey = 'instellingen.verbergVoorGalerij';
+  static const _privateKbKey = 'instellingen.priveToetsenbord';
+  static const _languageKey = 'instellingen.taal';
+
+  /// Aantal foute pogingen waarna [failAction] wordt uitgevoerd.
+  static const failLimit = 15;
 
   /// Keuzes voor automatisch vergrendelen; 0 = nooit.
   static const autoLockChoices = [1, 5, 15, 30, 0];
@@ -34,6 +41,22 @@ class AppSettings extends ChangeNotifier {
   String? _lastVault;
   int _slideSeconds = 4;
   bool _videoMuted = false;
+  FailAction _failAction = FailAction.none;
+  bool _hideFromGallery = true;
+  bool _privateKeyboard = true;
+  String _language = 'en';
+
+  /// Wat er gebeurt na meer dan [failLimit] foute pogingen.
+  FailAction get failAction => _failAction;
+
+  /// Onversleutelde downloads niet in de galerij (.nomedia).
+  bool get hideFromGallery => _hideFromGallery;
+
+  /// Toetsenbord mag getypte woorden niet onthouden.
+  bool get privateKeyboard => _privateKeyboard;
+
+  /// Taal van de app: 'en' (standaard) of 'nl'.
+  String get language => _language;
 
   /// Video's zonder geluid afspelen (onthouden).
   bool get videoMuted => _videoMuted;
@@ -93,6 +116,13 @@ class AppSettings extends ChangeNotifier {
     _lastVault = _prefs.getString(_lastVaultKey);
     _slideSeconds = _prefs.getInt(_slideKey) ?? 4;
     _videoMuted = _prefs.getBool(_mutedKey) ?? false;
+    _failAction = FailAction.values
+            .where((a) => a.name == _prefs.getString(_failActionKey))
+            .firstOrNull ??
+        FailAction.none;
+    _hideFromGallery = _prefs.getBool(_noMediaKey) ?? true;
+    _privateKeyboard = _prefs.getBool(_privateKbKey) ?? true;
+    _language = _prefs.getString(_languageKey) ?? 'en';
     notifyListeners();
   }
 
@@ -180,4 +210,40 @@ class AppSettings extends ChangeNotifier {
     notifyListeners();
     await _prefs.setBool(_mutedKey, v);
   }
+
+  Future<void> setFailAction(FailAction v) async {
+    _failAction = v;
+    notifyListeners();
+    await _prefs.setString(_failActionKey, v.name);
+  }
+
+  Future<void> setHideFromGallery(bool v) async {
+    _hideFromGallery = v;
+    notifyListeners();
+    await _prefs.setBool(_noMediaKey, v);
+  }
+
+  Future<void> setPrivateKeyboard(bool v) async {
+    _privateKeyboard = v;
+    notifyListeners();
+    await _prefs.setBool(_privateKbKey, v);
+  }
+
+  Future<void> setLanguage(String v) async {
+    _language = v;
+    notifyListeners();
+    await _prefs.setString(_languageKey, v);
+  }
+}
+
+/// Wat er gebeurt na meer dan [AppSettings.failLimit] foute pogingen.
+enum FailAction {
+  /// Niets (standaard).
+  none,
+
+  /// Paniek: alles vergrendelen, sporen wissen, vingerafdruksleutels weg.
+  panic,
+
+  /// De kluis vernietigen (sleutel wissen, daarna de bestanden).
+  destroy,
 }

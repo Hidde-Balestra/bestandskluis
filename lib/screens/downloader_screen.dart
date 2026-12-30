@@ -129,7 +129,7 @@ class _DownloaderScreenState extends State<DownloaderScreen> {
       }
       dir = target;
     } else {
-      dir = p.join(await Storage.downloadDir(), 'Bestandskluis');
+      dir = await Storage.appDownloadDir();
     }
     final key = target == null ? null : services.vaults.keyFor(target);
     final job = _Job(url);
@@ -266,6 +266,9 @@ class _DownloaderScreenState extends State<DownloaderScreen> {
           : ListView(padding: const EdgeInsets.all(16), children: [
               TextField(
                 controller: _url,
+                enableIMEPersonalizedLearning: !privateKeyboard,
+                enableSuggestions: !privateKeyboard,
+                autocorrect: !privateKeyboard,
                 keyboardType: TextInputType.url,
                 decoration: InputDecoration(
                   labelText: 'Link',

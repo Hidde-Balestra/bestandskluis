@@ -104,7 +104,7 @@ class _TrashScreenState extends State<TrashScreen> {
                               : iconFor(kindOf(i.name)))),
                       title: Text(i.name, overflow: TextOverflow.ellipsis),
                       subtitle: Text(
-                          '${p.dirname(i.original)}\nVerwijderd ${_date.format(i.deleted)} · '
+                          '${services.vaults.displayPath(p.dirname(i.original))}\nVerwijderd ${_date.format(i.deleted)} · '
                           'nog ${days < 0 ? 0 : days} dag(en)',
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis),
@@ -189,7 +189,7 @@ class _DuplicatesScreenState extends State<DuplicatesScreen> {
   Widget build(BuildContext context) {
     final groups = _groups;
     return Scaffold(
-      appBar: AppBar(title: Text('Duplicaten in ${p.basename(widget.dir.path)}')),
+      appBar: AppBar(title: Text('Duplicaten in ${services.vaults.displayName(widget.dir.path)}')),
       bottomNavigationBar: groups == null || groups.isEmpty
           ? null
           : SafeArea(
@@ -228,7 +228,7 @@ class _DuplicatesScreenState extends State<DuplicatesScreen> {
                             f.encrypted ? Icons.lock : iconFor(kindOf(f.name))),
                         title: Text(f.name, overflow: TextOverflow.ellipsis),
                         subtitle: Text(
-                            p.relative(f.file.parent.path, from: widget.dir.path),
+                            p.relative(services.vaults.displayPath(f.file.parent.path), from: services.vaults.displayPath(widget.dir.path)),
                             overflow: TextOverflow.ellipsis),
                       ),
                     const Divider(),
@@ -269,7 +269,7 @@ class _StorageScreenState extends State<StorageScreen> {
     final r = _report;
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: Text('Opslag: ${p.basename(widget.dir.path)}')),
+      appBar: AppBar(title: Text('Opslag: ${services.vaults.displayName(widget.dir.path)}')),
       body: r == null
           ? Center(
               child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -288,7 +288,7 @@ class _StorageScreenState extends State<StorageScreen> {
                 for (final d in r.dirs.take(40))
                   ListTile(
                     leading: const Icon(Icons.folder),
-                    title: Text(p.basename(d.dir.path),
+                    title: Text(services.vaults.displayName(d.dir.path),
                         overflow: TextOverflow.ellipsis),
                     subtitle: Padding(
                       padding: const EdgeInsets.only(top: 4),
@@ -312,7 +312,7 @@ class _StorageScreenState extends State<StorageScreen> {
                         f.encrypted ? Icons.lock : iconFor(kindOf(f.name))),
                     title: Text(f.name, overflow: TextOverflow.ellipsis),
                     subtitle: Text(
-                        p.relative(f.file.parent.path, from: widget.dir.path),
+                        p.relative(services.vaults.displayPath(f.file.parent.path), from: services.vaults.displayPath(widget.dir.path)),
                         overflow: TextOverflow.ellipsis),
                     trailing: Text(formatSize(f.size)),
                   ),

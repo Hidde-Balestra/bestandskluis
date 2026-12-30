@@ -46,6 +46,19 @@ class MainActivity : FlutterFragmentActivity(), SensorEventListener {
                     result.success(null)
                 }
                 "biometrieStatus" -> result.success(biometricStatus())
+                // Galerij (MediaStore) laten bijwerken na wijzigen of verbergen.
+                "scanBestanden" -> {
+                    val paths = (call.arguments as? List<*>)?.filterIsInstance<String>()
+                        ?: emptyList()
+                    if (paths.isEmpty()) {
+                        result.success(null)
+                    } else {
+                        android.media.MediaScannerConnection.scanFile(
+                            applicationContext, paths.toTypedArray(), null, null
+                        )
+                        result.success(null)
+                    }
+                }
                 "widgetBijwerken" -> {
                     VaultWidget.refresh(this)
                     result.success(null)

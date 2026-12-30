@@ -8,7 +8,9 @@ import '../services/system_bridge.dart';
 import '../services/temp_files.dart';
 import '../services/media_server.dart';
 import '../services/thumbnails.dart';
+import '../services/storage.dart';
 import '../services/vault_meta.dart';
+import '../widgets/dialogs.dart';
 import '../widgets/vault_unlock.dart';
 import 'browser_screen.dart';
 import 'ftp_screen.dart';
@@ -83,6 +85,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _updateSecureScreen();
     final s = services.settings;
     TempFiles.stripMetadata = s.stripMetadata;
+    privateKeyboard = s.privateKeyboard;
+    Storage.hideFromGallery = s.hideFromGallery;
     final t = (s.lockOnScreenOff, s.lockOnFaceDown);
     if (t != _triggers) {
       _triggers = t;

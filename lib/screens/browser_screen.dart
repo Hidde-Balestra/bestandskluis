@@ -17,6 +17,7 @@ import '../widgets/app_logo.dart';
 import '../widgets/dialogs.dart';
 import '../widgets/encrypted_thumb.dart';
 import '../widgets/media_items.dart';
+import '../widgets/secure_share_flow.dart';
 import '../widgets/vault_dialogs.dart';
 import '../widgets/vault_unlock.dart';
 import 'downloader_screen.dart';
@@ -48,8 +49,9 @@ class FsItem {
   final SecretKey? key;
 
   String get realName => p.basename(entity.path);
-  late final String name =
-      encrypted ? VaultCrypto.plainName(realName, key) : realName;
+  late final String name = encrypted
+      ? VaultCrypto.plainName(realName, key)
+      : (isDir ? VaultCrypto.plainFolderName(realName, key) : realName);
   String get path => entity.path;
 }
 
@@ -223,7 +225,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
     final done = await runWithProgress(context, 'Versleutelen…', (update) async {
       update('Sleutel afleiden…');
       await vaults.create(path, pw,
-          encryptNames: names, onProgress: (d, t, n) => update('$d / $t\n$n'));
+          encryptNames: names.names, encryptFolders: names.folders, onProgress: (d, t, n) => update('$d / $t\n$n'));
       await services.known.add(path);
       await rememberForBiometric(path);
       return true;
@@ -280,7 +282,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
       update('Sleutel afleiden…');
       await dir.create(recursive: true);
       try {
-        await vaults.create(dir.path, pw, encryptNames: names);
+        await vaults.create(dir.path, pw, encryptNames: names.names, encryptFolders: names.folders);
       } catch (_) {
         await dir.delete(recursive: true);
         rethrow;
@@ -360,6 +362,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
       await vaults.removeVault(root,
           onProgress: (d, t, n) => update('$d / $t\n$n'));
       await services.known.remove(root);
+      await services.security.forget(root);
       await forgetBiometric(root);
     });
   }
@@ -517,6 +520,57 @@ class _BrowserScreenState extends State<BrowserScreen> {
     _reload();
   }
 
+  /// Pincode, twee stappen en logboek van een (ontgrendelde) kluis.
+  Future<void> _securitySheet(String root) async {
+    final hasPin = await services.security.hasPin(root);
+    final twoStep = await services.security.twoStep(root);
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            leading: const Icon(Icons.pin_outlined),
+            title: Text(hasPin ? 'Pincode wijzigen' : 'Pincode instellen'),
+            subtitle: const Text('Snel ontgrendelen met cijfers'),
+            onTap: () {
+              Navigator.pop(ctx);
+              setupPin(context, root);
+            },
+          ),
+          if (hasPin)
+            ListTile(
+              leading: const Icon(Icons.backspace_outlined),
+              title: const Text('Pincode verwijderen'),
+              onTap: () {
+                Navigator.pop(ctx);
+                removePin(context, root);
+              },
+            ),
+          SwitchListTile(
+            secondary: const Icon(Icons.security),
+            title: const Text('Twee stappen vereisen'),
+            subtitle: const Text(
+                'Altijd eerst vingerafdruk of telefoonslot, daarna pincode of wachtwoord'),
+            value: twoStep,
+            onChanged: (_) {
+              Navigator.pop(ctx);
+              toggleTwoStep(context, root);
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.history),
+            title: const Text('Ontgrendellogboek'),
+            onTap: () {
+              Navigator.pop(ctx);
+              showUnlockLog(context, root);
+            },
+          ),
+        ]),
+      ),
+    );
+  }
+
   Future<void> _openTrash() async {
     await Navigator.push(
         context, MaterialPageRoute(builder: (_) => const TrashScreen()));
@@ -555,7 +609,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
         title: 'Nieuwe map', initial: 'Nieuwe map', confirm: 'Maken');
     if (name == null || name.isEmpty || _dir == null) return;
     try {
-      await Directory(p.join(_dir!, name)).create();
+      await Directory(p.join(_dir!, vaults.folderNameIn(_dir!, name))).create();
     } catch (e) {
       if (mounted) showError(context, e);
     }
@@ -594,6 +648,8 @@ class _BrowserScreenState extends State<BrowserScreen> {
     switch (action) {
       case 'share':
         await _share([item]);
+      case 'secureShare':
+        await secureShareFiles(context, [item.entity as File]);
       case 'rename':
         await _rename(item);
       case 'copy':
@@ -745,6 +801,11 @@ class _BrowserScreenState extends State<BrowserScreen> {
                 _rename(items.single);
               case 'zip':
                 _zip(items);
+              case 'secureShare':
+                secureShareFiles(context, [
+                  for (final i in items)
+                    if (!i.isDir) i.entity as File
+                ]);
             }
           },
           itemBuilder: (_) => [
@@ -752,6 +813,8 @@ class _BrowserScreenState extends State<BrowserScreen> {
             const PopupMenuItem(value: 'move', child: Text('Knippen')),
             if (!items.any((i) => i.isVault))
               const PopupMenuItem(value: 'zip', child: Text('Inpakken (zip)')),
+            const PopupMenuItem(
+                value: 'secureShare', child: Text('Veilig delen (met wachtwoord)')),
             if (items.length == 1)
               const PopupMenuItem(value: 'rename', child: Text('Hernoemen')),
           ],
@@ -767,6 +830,9 @@ class _BrowserScreenState extends State<BrowserScreen> {
             onPressed: _closeSearch),
         title: TextField(
           controller: _searchCtl,
+          enableIMEPersonalizedLearning: !privateKeyboard,
+          enableSuggestions: !privateKeyboard,
+          autocorrect: !privateKeyboard,
           autofocus: true,
           decoration: InputDecoration(
               hintText: 'Zoeken in ${_rootLabel(_dir!)} en submappen',
@@ -843,7 +909,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
             ),
           ]),
           if (dir != null)
-            Text(dir,
+            Text(vaults.displayPath(dir),
                 style: Theme.of(context).textTheme.bodySmall,
                 overflow: TextOverflow.ellipsis),
         ],
@@ -892,6 +958,8 @@ class _BrowserScreenState extends State<BrowserScreen> {
                   await changeVaultPassword(context, root!);
                 case 'recovery':
                   await createAndShowRecoveryCode(context, root!);
+                case 'security':
+                  await _securitySheet(root!);
                 case 'recover':
                   if (await recoverVault(context, root!)) _reload();
                 case 'remove':
@@ -944,6 +1012,9 @@ class _BrowserScreenState extends State<BrowserScreen> {
                     value: 'password', child: Text('Wachtwoord wijzigen')),
                 const PopupMenuItem(
                     value: 'recovery', child: Text('Herstelcode maken')),
+                const PopupMenuItem(
+                    value: 'security',
+                    child: Text('Pincode, twee stappen en logboek…')),
                 const PopupMenuItem(
                     value: 'remove', child: Text('Versleuteling opheffen')),
               ],
@@ -1010,7 +1081,9 @@ class _BrowserScreenState extends State<BrowserScreen> {
           final isDir = e is Directory;
           if (isDir) queue.add(e.path);
           final enc = !isDir && root != null && VaultCrypto.isEncryptedName(name);
-          final shown = enc ? VaultCrypto.plainName(name, key) : name;
+          final shown = enc
+              ? VaultCrypto.plainName(name, key)
+              : (isDir ? VaultCrypto.plainFolderName(name, key) : name);
           if (shown.toLowerCase().contains(q)) {
             final st = await e.stat();
             out.add(FsItem(e,
@@ -1060,9 +1133,9 @@ class _BrowserScreenState extends State<BrowserScreen> {
                   width: 40, height: 40, child: Center(child: _leading(i))),
               title: Text(i.name, overflow: TextOverflow.ellipsis),
               subtitle: Text(
-                  p.relative(i.entity.parent.path, from: _dir!) == '.'
+                  p.relative(vaults.displayPath(i.entity.parent.path), from: vaults.displayPath(_dir!)) == '.'
                       ? (i.isDir ? 'map' : formatSize(i.size))
-                      : '${p.relative(i.entity.parent.path, from: _dir!)}'
+                      : '${p.relative(vaults.displayPath(i.entity.parent.path), from: vaults.displayPath(_dir!))}'
                           '${i.isDir ? '' : ' · ${formatSize(i.size)}'}',
                   overflow: TextOverflow.ellipsis),
               onTap: () async {
@@ -1114,7 +1187,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
     for (final r in _roots) {
       if (p.equals(r.path, dir)) return r.name;
     }
-    return p.basename(dir);
+    return vaults.displayName(dir);
   }
 
   Widget _body() {
@@ -1319,6 +1392,9 @@ class _BrowserScreenState extends State<BrowserScreen> {
       onSelected: (a) => _itemMenu(i, a),
       itemBuilder: (_) => [
         if (!i.isDir) const PopupMenuItem(value: 'share', child: Text('Delen')),
+        if (!i.isDir)
+          const PopupMenuItem(
+              value: 'secureShare', child: Text('Veilig delen (met wachtwoord)')),
         const PopupMenuItem(value: 'rename', child: Text('Hernoemen')),
         const PopupMenuItem(value: 'copy', child: Text('Kopiëren')),
         const PopupMenuItem(value: 'move', child: Text('Knippen')),

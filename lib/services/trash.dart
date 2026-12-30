@@ -176,7 +176,7 @@ class Trash extends ChangeNotifier {
           isDir: m['map'] == true,
           name: VaultCrypto.isEncryptedName(real)
               ? VaultCrypto.plainName(real, key)
-              : real,
+              : VaultCrypto.plainFolderName(real, key),
           vaultRoot: vr,
         ));
       }

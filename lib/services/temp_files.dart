@@ -104,6 +104,25 @@ class TempFiles {
     return result;
   }
 
+  /// Deelt een in de app gemaakt bestand (bijv. een beveiligd HTML-pakket);
+  /// het tijdelijke bestand wordt na [shareDelay] verwijderd.
+  static Future<ShareResult> shareGenerated(String name, List<int> bytes) async {
+    final dir = await Directory(p.join((await _dir('gedeeld')).path,
+            'g${DateTime.now().millisecondsSinceEpoch}'))
+        .create(recursive: true);
+    final f = File(p.join(dir.path, name));
+    await f.writeAsBytes(bytes, flush: true);
+    final result =
+        await SharePlus.instance.share(ShareParams(files: [XFile(f.path)]));
+    late Timer t;
+    t = Timer(shareDelay, () {
+      _timers.remove(t);
+      dir.delete(recursive: true).catchError((_) => dir);
+    });
+    _timers.add(t);
+    return result;
+  }
+
   /// Verwijdert de ontsleutelde kopieën die alleen voor bekijken dienden
   /// (gedeelde kopieën lopen via hun eigen timer af).
   static Future<void> clearViewCache() async {

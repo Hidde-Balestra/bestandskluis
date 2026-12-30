@@ -63,4 +63,30 @@ class Storage {
     if (await d.exists()) return d.path;
     return (await getApplicationDocumentsDirectory()).path;
   }
+
+  /// Of onversleutelde downloads van de app verborgen blijven voor de
+  /// galerij en Google Foto's (via een .nomedia-bestand). Gezet vanuit de
+  /// instellingen.
+  static bool hideFromGallery = true;
+
+  /// Map voor onversleutelde downloads van de app (Download/Bestandskluis),
+  /// met of zonder .nomedia volgens [hideFromGallery].
+  static Future<String> appDownloadDir() async {
+    final d = Directory(p.join(await downloadDir(), 'Bestandskluis'));
+    await d.create(recursive: true);
+    await applyNoMedia(d.path);
+    return d.path;
+  }
+
+  /// Zet of verwijdert het .nomedia-bestand in [dir].
+  static Future<void> applyNoMedia(String dir) async {
+    final f = File(p.join(dir, '.nomedia'));
+    try {
+      if (hideFromGallery) {
+        if (!await f.exists()) await f.writeAsString('');
+      } else if (await f.exists()) {
+        await f.delete();
+      }
+    } catch (_) {}
+  }
 }
