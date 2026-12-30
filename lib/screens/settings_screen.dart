@@ -6,19 +6,16 @@ import '../app_services.dart';
 import '../services/backup.dart';
 import 'dart:io';
 
-import '../services/camera_mover.dart';
 import '../services/storage.dart';
 import '../services/system_bridge.dart';
 import 'location_scan_screen.dart';
 import 'tools_screens.dart';
 import '../services/ftp_controller.dart';
-import '../services/intruders.dart';
 import '../services/settings.dart';
 import '../services/temp_files.dart';
 import '../services/thumbnails.dart';
 import '../widgets/app_logo.dart';
 import '../widgets/dialogs.dart';
-import '../widgets/vault_unlock.dart';
 import '../l10n/tr.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -34,35 +31,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   // --- Vingerafdruk ---------------------------------------------------------
 
-  Future<void> _toggleBiometric(bool on) async {
-    final bio = services.biometric;
-    if (!on) {
-      await bio.removeAll();
-      await settings.setBiometric(false);
-      if (mounted) showMessage(context, tr('Bewaarde vingerafdruksleutels zijn gewist'));
-      return;
-    }
-    if (!await bio.available()) {
-      if (mounted) {
-        showMessage(context,
-            tr('Er is geen schermvergrendeling ingesteld. Stel eerst een pincode en vingerafdruk in bij de Android-instellingen.'));
-      }
-      return;
-    }
-    await settings.setBiometric(true);
-    if (!await bio.strongAvailable() && mounted) {
-      showMessage(context,
-          tr('Android geeft hier geen vingerafdruk aan apps (bijv. in de privéruimte). Bestandskluis gebruikt daarom de schermvergrendeling van je telefoon.'));
-    }
-    // Kluizen die nu open zijn meteen aanmelden (vraagt om de vingerafdruk).
-    for (final root in services.vaults.unlockedVaults.toList()) {
-      await rememberForBiometric(root);
-    }
-    if (mounted) {
-      showMessage(context,
-          tr('Ingeschakeld. Een kluis werkt met je vingerafdruk nadat je hem één keer met het wachtwoord hebt ontgrendeld.'));
-    }
-  }
 
   static String _biometricCode(Object? c) => switch (c) {
         0 => tr('beschikbaar'),
@@ -153,40 +121,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  Future<void> _toggleVault(String root, bool on) async {
-    if (!on) {
-      await forgetBiometric(root);
-      return;
-    }
-    if (services.vaults.isUnlocked(root)) {
-      await rememberForBiometric(root);
-    } else {
-      // Ontgrendelen met wachtwoord bewaart de sleutel automatisch.
-      await unlockVault(context, root);
-    }
-  }
 
   // --- Overig ---------------------------------------------------------------
 
-  Future<void> _chooseAutoLock() async {
-    final v = await showDialog<int>(
-      context: context,
-      builder: (ctx) => SimpleDialog(
-        title: Text(tr('Automatisch vergrendelen')),
-        children: [
-          RadioGroup<int>(
-            groupValue: settings.autoLockMinutes,
-            onChanged: (v) => Navigator.pop(ctx, v),
-            child: Column(children: [
-              for (final m in AppSettings.autoLockChoices)
-                RadioListTile<int>(value: m, title: Text(_autoLockLabel(m))),
-            ]),
-          ),
-        ],
-      ),
-    );
-    if (v != null) await settings.setAutoLockMinutes(v);
-  }
 
   Future<void> _chooseLanguage() async {
     final v = await showDialog<String>(
@@ -210,108 +147,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await settings.setLanguage(v);
   }
 
-  Future<void> _chooseFailAction() async {
-    final v = await showDialog<FailAction>(
-      context: context,
-      builder: (ctx) => SimpleDialog(
-        title: Text(tr('Na meer dan {0} foute pogingen', [AppSettings.failLimit])),
-        children: [
-          Padding(
-            padding: EdgeInsets.fromLTRB(24, 0, 24, 8),
-            child: Text(
-                tr('Telt foute wachtwoorden, pincodes en herstelcodes per kluis, ook na een herstart. Een geslaagde ontgrendeling zet de teller op nul.')),
-          ),
-          RadioGroup<FailAction>(
-            groupValue: settings.failAction,
-            onChanged: (v) => Navigator.pop(ctx, v),
-            child: Column(children: [
-              RadioListTile(value: FailAction.none, title: Text(tr('Niets doen'))),
-              RadioListTile(
-                  value: FailAction.panic,
-                  title: Text(tr('Paniek')),
-                  subtitle: Text(
-                      tr('Alle kluizen op slot, miniaturen en tijdelijke bestanden gewist, vingerafdruksleutels verwijderd, app sluit'))),
-              RadioListTile(
-                  value: FailAction.destroy,
-                  title: Text(tr('Kluis vernietigen')),
-                  subtitle: Text(
-                      tr('De kluis wordt voorgoed onleesbaar en verwijderd. Ook met het juiste wachtwoord of de herstelcode is er daarna niets meer van terug te halen (alleen uit een back-up).'))),
-            ]),
-          ),
-        ],
-      ),
-    );
-    if (v == null || !mounted) return;
-    if (v == FailAction.destroy) {
-      final ok = await confirmDialog(context,
-          title: tr('Weet je het zeker?'),
-          message: tr('Na meer dan {0} foute pogingen wordt de kluis definitief vernietigd. Zorg voor een back-up van wat je niet kwijt wilt.', [AppSettings.failLimit]),
-          confirm: tr('Aanzetten'),
-          destructive: true);
-      if (!ok) return;
-    }
-    await settings.setFailAction(v);
-  }
 
-  static String _autoLockLabel(int m) => switch (m) {
-        0 => tr('Nooit'),
-        1 => tr('Na 1 minuut op de achtergrond'),
-        _ => tr('Na {0} minuten op de achtergrond', [m]),
-      };
 
-  /// Kies een kluis (of null = uit). Geeft '' bij annuleren.
-  Future<String?> _pickVault(String title, {String? current, bool allowOff = true}) {
-    final vaults = services.known.paths;
-    return showDialog<String>(
-      context: context,
-      builder: (ctx) => SimpleDialog(
-        title: Text(title),
-        children: [
-          if (vaults.isEmpty)
-            Padding(
-              padding: EdgeInsets.all(16),
-              child: Text(tr('Je hebt nog geen kluizen.')),
-            ),
-          for (final v in vaults)
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(ctx, v),
-              child: Text(p.basename(v),
-                  style: TextStyle(
-                      fontWeight: v == current ? FontWeight.bold : null)),
-            ),
-          if (allowOff)
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(ctx, '\u0000'),
-              child: Text(tr('Uit')),
-            ),
-        ],
-      ),
-    );
-  }
 
-  Future<void> _chooseCameraVault() async {
-    final v = await _pickVault(tr('Nieuwe camerafoto\'s naar…'),
-        current: settings.cameraVault);
-    if (v == null) return;
-    if (v == '\u0000') {
-      await settings.setCameraVault(null);
-      return;
-    }
-    await settings.setCameraVault(v);
-    if (!mounted) return;
-    showMessage(context,
-        tr('Foto\'s en video\'s die je vanaf nu maakt gaan naar "{0}" zodra je de app opent en de kluis ontgrendeld is.', [p.basename(v)]));
-    if (!services.vaults.isUnlocked(v)) await unlockVault(context, v);
-    await CameraMover.run();
-  }
 
-  Future<void> _toggleIntruder(bool on) async {
-    if (on && !await Intruders.requestCamera()) {
-      if (mounted) showMessage(context, tr('Camera-toestemming is nodig'));
-      return;
-    }
-    await settings.setIntruderPhoto(on);
-  }
 
   Future<void> _openIntruders() async {
     // Alleen de eigenaar mag de foto's zien: ontgrendel met vingerafdruk of
@@ -342,8 +181,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
           services.backup,
         ]),
         builder: (context, _) {
-          final vaults = services.known.paths;
-          final camera = settings.cameraVault;
           return ListView(children: [
             ListTile(
               leading: const Icon(Icons.language),
@@ -353,63 +190,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             const Divider(),
             ListTile(dense: true, title: Text(tr('Kluizen'))),
-            SwitchListTile(
-              secondary: const Icon(Icons.fingerprint),
-              title: Text(tr('Ontgrendelen met vingerafdruk')),
-              subtitle: Text(
-                  tr('De kluissleutel wordt opgeslagen in een sleutel van de telefoon die alleen na een vingerafdrukscan wordt vrijgegeven. Voeg je een vingerafdruk toe, dan is één keer het wachtwoord nodig.')),
-              value: settings.biometric,
-              onChanged: _toggleBiometric,
+            ListTile(
+              leading: const Icon(Icons.admin_panel_settings_outlined),
+              title: Text(tr('Beveiliging per kluis')),
+              subtitle: Text(tr('Vingerafdruk, pincode, automatisch vergrendelen, na 15 foute pogingen, indringersfoto, camerafoto\'s en back-up stel je per kluis in: open de kluis en kies ⋮ → Kluisinstellingen. Dat kan alleen als de kluis ontgrendeld is.')),
             ),
             ListTile(
               leading: const Icon(Icons.fact_check_outlined),
               title: Text(tr('Vingerafdruk testen')),
               subtitle: Text(tr('Controleert of het werkt op dit toestel en in dit profiel (ook in de privéruimte)')),
               onTap: _testBiometric,
-            ),
-            if (settings.biometric)
-              for (final root in vaults)
-                CheckboxListTile(
-                  contentPadding: const EdgeInsets.only(left: 72, right: 16),
-                  title: Text(p.basename(root)),
-                  subtitle: Text(
-                      biometricModeLabel(services.biometric.modeOf(root))),
-                  value: services.biometric.isEnrolled(root),
-                  onChanged: (v) => _toggleVault(root, v ?? false),
-                ),
-            ListTile(
-              leading: const Icon(Icons.timer_outlined),
-              title: Text(tr('Automatisch vergrendelen')),
-              subtitle: Text(_autoLockLabel(settings.autoLockMinutes) +
-                  (settings.autoLockMinutes == 0
-                      ? ''
-                      : tr(' (niet zolang de FTP-server draait)'))),
-              onTap: _chooseAutoLock,
-            ),
-            SwitchListTile(
-              secondary: const Icon(Icons.screen_lock_portrait_outlined),
-              title: Text(tr('Vergrendelen als het scherm uitgaat')),
-              value: settings.lockOnScreenOff,
-              onChanged: settings.setLockOnScreenOff,
-            ),
-            SwitchListTile(
-              secondary: const Icon(Icons.flip_to_back),
-              title: Text(tr('Vergrendelen bij omdraaien')),
-              subtitle: Text(
-                  tr('Leg de telefoon met het scherm naar beneden en alle kluizen gaan op slot')),
-              value: settings.lockOnFaceDown,
-              onChanged: settings.setLockOnFaceDown,
-            ),
-            ListTile(
-              leading: const Icon(Icons.gpp_maybe_outlined),
-              title: Text(tr('Na meer dan {0} foute pogingen', [AppSettings.failLimit])),
-              subtitle: Text(switch (settings.failAction) {
-                FailAction.none => tr('Niets doen'),
-                FailAction.panic =>
-                  tr('Paniek: alles vergrendelen, sporen en vingerafdruksleutels wissen, app sluiten'),
-                FailAction.destroy => tr('De kluis voorgoed vernietigen'),
-              }),
-              onTap: _chooseFailAction,
             ),
             ListTile(
               leading: const Icon(Icons.travel_explore),
@@ -463,14 +253,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
               onChanged: settings.setSecureScreen,
             ),
             ListTile(
-              leading: const Icon(Icons.photo_camera_outlined),
-              title: Text(tr('Nieuwe camerafoto\'s naar kluis')),
-              subtitle: Text(camera == null
-                  ? tr('Uit')
-                  : tr('"{0}" — als de app open is en de kluis ontgrendeld', [p.basename(camera)])),
-              onTap: _chooseCameraVault,
-            ),
-            ListTile(
               leading: const Icon(Icons.photo_size_select_large_outlined),
               title: Text(tr('Miniaturen wissen')),
               subtitle: Text(
@@ -493,14 +275,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             const Divider(),
             ListTile(dense: true, title: Text(tr('Indringers'))),
-            SwitchListTile(
-              secondary: const Icon(Icons.no_photography_outlined),
-              title: Text(tr('Indringersfoto')),
-              subtitle: Text(
-                  tr('Na 3 verkeerde wachtwoorden wordt ongemerkt een foto met de voorcamera gemaakt en versleuteld bewaard')),
-              value: settings.intruderPhoto,
-              onChanged: _toggleIntruder,
-            ),
             ListTile(
               leading: const Icon(Icons.report_outlined),
               title: Text(tr('Mislukte pogingen')),
@@ -591,36 +365,13 @@ class _BackupSectionState extends State<_BackupSection> {
     await b.save(connection: s);
   }
 
-  Future<void> _chooseVaults() async {
-    final all = services.known.paths;
-    final chosen = {...b.vaults};
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setState) => AlertDialog(
-          title: Text(tr('Kluizen om te back-uppen')),
-          content: Column(mainAxisSize: MainAxisSize.min, children: [
-            if (all.isEmpty) Text(tr('Je hebt nog geen kluizen.')),
-            for (final v in all)
-              CheckboxListTile(
-                title: Text(p.basename(v)),
-                value: chosen.contains(v),
-                onChanged: (on) => setState(
-                    () => on == true ? chosen.add(v) : chosen.remove(v)),
-              ),
-          ]),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: Text(tr('Annuleren'))),
-            FilledButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: Text(tr('Opslaan'))),
-          ],
-        ),
-      ),
-    );
-    if (ok == true) await b.save(vaults: chosen.toList());
+  /// Wijzigingen aan de back-up (waar je kluizen naartoe gaan) alleen na
+  /// vingerafdruk of telefoonslot.
+  Future<bool> _confirmOwner() async {
+    if (!await services.biometric.available()) return true; // geen slot ingesteld
+    return services.biometric.authenticate(
+        tr('Bevestig dat jij het bent om de back-up te wijzigen'),
+        biometricOnly: false);
   }
 
   Future<void> _runNow() async {
@@ -693,13 +444,16 @@ class _BackupSectionState extends State<_BackupSection> {
         subtitle: Text(c == null
             ? tr('Niet ingesteld')
             : '${c.tls ? 'FTPS' : 'FTP (onversleutelde verbinding)'} · ${c.user}@${c.host}:${c.port}'),
-        onTap: _chooseServer,
+        onTap: () async {
+          if (await _confirmOwner()) await _chooseServer();
+        },
       ),
       ListTile(
         leading: const Icon(Icons.folder_outlined),
         title: Text(tr('Map op de server')),
         subtitle: Text(b.remoteDir),
         onTap: () async {
+          if (!await _confirmOwner() || !context.mounted) return;
           final v = await askText(context,
               title: tr('Map op de server'), initial: b.remoteDir, label: tr('Pad'));
           if (v != null && v.isNotEmpty) await b.save(remoteDir: v);
@@ -711,14 +465,21 @@ class _BackupSectionState extends State<_BackupSection> {
         subtitle: Text(b.vaults.isEmpty
             ? tr('Geen gekozen')
             : b.vaults.map(p.basename).join(', ')),
-        onTap: _chooseVaults,
+        trailing: Tooltip(
+          message: tr('Per kluis in te stellen bij Kluisinstellingen'),
+          child: const Icon(Icons.info_outline),
+        ),
       ),
       SwitchListTile(
         secondary: const Icon(Icons.schedule),
         title: Text(tr('Elke nacht automatisch')),
         subtitle: Text(tr('Op wifi en met voldoende batterij, ook als de app dicht is')),
         value: b.enabled,
-        onChanged: ready ? (v) => b.save(enabled: v) : null,
+        onChanged: ready
+            ? (v) async {
+                if (await _confirmOwner()) await b.save(enabled: v);
+              }
+            : null,
       ),
       ListTile(
         leading: const Icon(Icons.backup_outlined),

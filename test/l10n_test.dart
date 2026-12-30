@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 /// Alle tr('…')-teksten in lib/ (bron-escapes omgezet zoals Dart dat doet).
 Set<String> usedKeys() {
   final keys = <String>{};
-  final re = RegExp(r"""tr\((?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)")""");
+  final re = RegExp(r"""\btr\(\s*(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)")""");
   for (final f in Directory('lib').listSync(recursive: true).whereType<File>()) {
     if (!f.path.endsWith('.dart') || f.path.contains('l10n')) continue;
     for (final m in re.allMatches(f.readAsStringSync())) {

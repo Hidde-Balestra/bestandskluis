@@ -764,4 +764,22 @@ const Map<String, String> en = {
       "Key bound to your phone's screen lock",
   'Ontgrendeling gecontroleerd door de app': 'Unlock checked by the app',
   'Nog niet ingesteld': 'Not set up yet',
+
+  // Vault settings (per vault, only while unlocked)
+  'Kluisinstellingen…': 'Vault settings…',
+  'Deze instellingen gelden alleen voor deze kluis en zijn alleen te wijzigen zolang hij ontgrendeld is.':
+      'These settings apply only to this vault and can only be changed while it is unlocked.',
+  'Bescherming': 'Protection',
+  'Overig': 'Other',
+  'Leg de telefoon met het scherm naar beneden en de kluis gaat op slot':
+      'Put the phone face down and the vault locks',
+  'Nieuwe camerafoto\'s naar deze kluis': 'New camera photos to this vault',
+  'Als de app open is en de kluis ontgrendeld': 'When the app is open and the vault is unlocked',
+  'Meenemen in de back-up': 'Include in backup',
+  'Stel eerst een back-upserver in bij Instellingen': 'Set up a backup server in Settings first',
+  'Beveiliging per kluis': 'Security per vault',
+  'Vingerafdruk, pincode, automatisch vergrendelen, na 15 foute pogingen, indringersfoto, camerafoto\'s en back-up stel je per kluis in: open de kluis en kies ⋮ → Kluisinstellingen. Dat kan alleen als de kluis ontgrendeld is.':
+      'Fingerprint, PIN, auto-lock, after 15 wrong attempts, intruder photo, camera photos and backup are set per vault: open the vault and choose ⋮ → Vault settings. This is only possible while the vault is unlocked.',
+  'Per kluis in te stellen bij Kluisinstellingen': 'Set per vault in Vault settings',
+  'Bevestig dat jij het bent om de back-up te wijzigen': "Confirm it's you to change the backup",
 };

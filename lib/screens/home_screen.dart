@@ -43,6 +43,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     services.vaults.addListener(_onVaults);
     services.settings.addListener(_onSettings);
+    services.vaultSettings.addListener(_updateTriggers);
     _incoming = SystemBridge.incoming.listen(_handle);
     _lockSub = SystemBridge.lockRequests.listen(_lockAll);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -58,6 +59,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     services.vaults.removeListener(_onVaults);
     services.settings.removeListener(_onSettings);
+    services.vaultSettings.removeListener(_updateTriggers);
     _incoming?.cancel();
     _lockSub?.cancel();
     super.dispose();
@@ -65,6 +67,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   void _onVaults() {
     _updateSecureScreen();
+    _updateTriggers();
     // Net ontgrendeld: kijken of er camerafoto's naar die kluis moeten.
     final now = services.vaults.unlockedVaults.toSet();
     final opened = now.difference(_unlocked);
@@ -89,7 +92,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     TempFiles.stripMetadata = s.stripMetadata;
     privateKeyboard = s.privateKeyboard;
     Storage.hideFromGallery = s.hideFromGallery;
-    final t = (s.lockOnScreenOff, s.lockOnFaceDown);
+    _updateTriggers();
+  }
+
+  /// Sensoren/ontvanger alleen aan als een open kluis erom vraagt.
+  void _updateTriggers() {
+    final vs = services.vaultSettings;
+    final open = services.vaults.unlockedVaults;
+    final t = (
+      open.any(vs.lockOnScreenOff),
+      open.any(vs.lockOnFaceDown),
+    );
     if (t != _triggers) {
       _triggers = t;
       SystemBridge.setLockTriggers(screenOff: t.$1, faceDown: t.$2);
@@ -98,8 +111,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   /// Widget, scherm uit of telefoon omgedraaid.
   void _lockAll(String reason) {
-    if (services.vaults.unlockedVaults.isEmpty) return;
-    services.vaults.lockAll();
+    final open = services.vaults.unlockedVaults.toList();
+    if (open.isEmpty) return;
+    final vs = services.vaultSettings;
+    // Widget: alles. Scherm uit / omgedraaid: de kluizen die dat willen.
+    for (final r in open) {
+      final lock = switch (reason) {
+        'scherm' => vs.lockOnScreenOff(r),
+        'omgedraaid' => vs.lockOnFaceDown(r),
+        _ => true,
+      };
+      if (lock) services.vaults.lock(r);
+    }
     TempFiles.clearViewCache();
     MediaServer.instance.revokeAll();
   }
@@ -169,13 +192,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     } else if (state == AppLifecycleState.resumed) {
       final at = _pausedAt;
       _pausedAt = null;
-      if (at != null &&
-          services.settings.autoLockMinutes > 0 &&
-          DateTime.now().difference(at) >
-              Duration(minutes: services.settings.autoLockMinutes) &&
-          !services.ftp.isRunning &&
-          services.vaults.unlockedVaults.isNotEmpty) {
-        services.vaults.lockAll();
+      // Per kluis: vergrendelen als die lang genoeg op de achtergrond was.
+      final away = at == null ? Duration.zero : DateTime.now().difference(at);
+      final due = services.ftp.isRunning
+          ? const <String>[]
+          : [
+              for (final r in services.vaults.unlockedVaults)
+                if (services.vaultSettings.autoLockMinutes(r) > 0 &&
+                    away > Duration(minutes: services.vaultSettings.autoLockMinutes(r)))
+                  r
+            ];
+      if (due.isNotEmpty) {
+        for (final r in due) {
+          services.vaults.lock(r);
+        }
         TempFiles.clearViewCache();
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
             content: Text(tr('Kluizen zijn automatisch vergrendeld'))));

@@ -30,6 +30,7 @@ Future<void> main() async {
   await services.known.load();
   await services.settings.load();
   appLanguage = services.settings.language;
+  await services.vaultSettings.load();
   await services.biometric.load();
   await services.intruders.load();
   // Sleutels van kluizen die niet meer bestaan opruimen.

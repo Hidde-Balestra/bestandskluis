@@ -32,7 +32,7 @@ Future<bool> unlockVault(BuildContext context, String root) async {
         tr('Stap 1 van 2: bevestig dat jij het bent ("{0}")', [name]),
         biometricOnly: false);
     if (!ok) return false;
-  } else if (services.settings.biometric && bio.isEnrolled(root)) {
+  } else if (services.vaultSettings.biometric(root) && bio.isEnrolled(root)) {
     final r = await bio.unlockKey(root, tr('Ontgrendel kluis "{0}"', [name]));
     final key = r.key;
     if (key != null) {
@@ -144,10 +144,10 @@ Future<void> registerFailedAttempt(String root,
   final sec = services.security;
   final n = await sec.addFailure(root);
   await sec.record(root, method, success: false);
-  final photo = services.settings.intruderPhoto && n % 3 == 0;
+  final photo = services.vaultSettings.intruderPhoto(root) && n % 3 == 0;
   await services.intruders.record(p.basename(root), takePhoto: photo);
   if (n <= AppSettings.failLimit) return;
-  switch (services.settings.failAction) {
+  switch (services.vaultSettings.failAction(root)) {
     case FailAction.none:
       return;
     case FailAction.panic:
@@ -173,6 +173,7 @@ Future<void> panic() async {
 Future<void> destroyVault(String root) async {
   await services.biometric.removeKey(root);
   await services.security.forget(root);
+  await services.vaultSettings.forget(root);
   await services.known.remove(root);
   await services.vaults.destroy(root);
   Thumbnails.clear();
@@ -182,7 +183,7 @@ Future<void> destroyVault(String root) async {
 /// Bewaart de sleutel van een ontgrendelde kluis voor de vingerafdruk, als
 /// die optie aan staat.
 Future<void> rememberForBiometric(String root) async {
-  if (!services.settings.biometric) return;
+  if (!services.vaultSettings.biometric(root)) return;
   final key = services.vaults.keyFor(root);
   if (key == null || services.biometric.isEnrolled(root)) return;
   try {

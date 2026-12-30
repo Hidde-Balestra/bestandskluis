@@ -24,6 +24,7 @@ import 'downloader_screen.dart';
 import 'media_viewer.dart';
 import 'text_editor_screen.dart';
 import 'tools_screens.dart';
+import 'vault_settings_screen.dart';
 import '../l10n/tr.dart';
 
 class FsItem {
@@ -358,6 +359,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
           onProgress: (d, t, n) => update('$d / $t\n$n'));
       await services.known.remove(root);
       await services.security.forget(root);
+      await services.vaultSettings.forget(root);
       await forgetBiometric(root);
     });
   }
@@ -513,57 +515,6 @@ class _BrowserScreenState extends State<BrowserScreen> {
     });
     if (move) services.clipboard = [];
     _reload();
-  }
-
-  /// Pincode, twee stappen en logboek van een (ontgrendelde) kluis.
-  Future<void> _securitySheet(String root) async {
-    final hasPin = await services.security.hasPin(root);
-    final twoStep = await services.security.twoStep(root);
-    if (!mounted) return;
-    await showModalBottomSheet<void>(
-      context: context,
-      builder: (ctx) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          ListTile(
-            leading: const Icon(Icons.pin_outlined),
-            title: Text(hasPin ? tr('Pincode wijzigen') : tr('Pincode instellen')),
-            subtitle: Text(tr('Snel ontgrendelen met cijfers')),
-            onTap: () {
-              Navigator.pop(ctx);
-              setupPin(context, root);
-            },
-          ),
-          if (hasPin)
-            ListTile(
-              leading: const Icon(Icons.backspace_outlined),
-              title: Text(tr('Pincode verwijderen')),
-              onTap: () {
-                Navigator.pop(ctx);
-                removePin(context, root);
-              },
-            ),
-          SwitchListTile(
-            secondary: const Icon(Icons.security),
-            title: Text(tr('Twee stappen vereisen')),
-            subtitle: Text(
-                tr('Altijd eerst vingerafdruk of telefoonslot, daarna pincode of wachtwoord')),
-            value: twoStep,
-            onChanged: (_) {
-              Navigator.pop(ctx);
-              toggleTwoStep(context, root);
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.history),
-            title: Text(tr('Ontgrendellogboek')),
-            onTap: () {
-              Navigator.pop(ctx);
-              showUnlockLog(context, root);
-            },
-          ),
-        ]),
-      ),
-    );
   }
 
   Future<void> _openTrash() async {
@@ -953,8 +904,8 @@ class _BrowserScreenState extends State<BrowserScreen> {
                   await changeVaultPassword(context, root!);
                 case 'recovery':
                   await createAndShowRecoveryCode(context, root!);
-                case 'security':
-                  await _securitySheet(root!);
+                case 'vaultSettings':
+                  await openVaultSettings(context, root!);
                 case 'recover':
                   if (await recoverVault(context, root!)) _reload();
                 case 'remove':
@@ -1004,12 +955,8 @@ class _BrowserScreenState extends State<BrowserScreen> {
                 PopupMenuItem(
                     value: 'lock', child: Text(tr('Kluis vergrendelen'))),
                 PopupMenuItem(
-                    value: 'password', child: Text(tr('Wachtwoord wijzigen'))),
-                PopupMenuItem(
-                    value: 'recovery', child: Text(tr('Herstelcode maken'))),
-                PopupMenuItem(
-                    value: 'security',
-                    child: Text(tr('Pincode, twee stappen en logboek…'))),
+                    value: 'vaultSettings',
+                    child: Text(tr('Kluisinstellingen…'))),
                 PopupMenuItem(
                     value: 'remove', child: Text(tr('Versleuteling opheffen'))),
               ],
@@ -1306,14 +1253,21 @@ class _BrowserScreenState extends State<BrowserScreen> {
             _open(v);
           },
           trailing: vaults.isUnlocked(v)
-              ? IconButton(
-                  tooltip: tr('Vergrendelen'),
-                  icon: const Icon(Icons.lock),
-                  onPressed: () {
-                    vaults.lock(v);
-                    TempFiles.clearViewCache();
-                  },
-                )
+              ? Row(mainAxisSize: MainAxisSize.min, children: [
+                  IconButton(
+                    tooltip: tr('Kluisinstellingen'),
+                    icon: const Icon(Icons.tune),
+                    onPressed: () => openVaultSettings(context, v),
+                  ),
+                  IconButton(
+                    tooltip: tr('Vergrendelen'),
+                    icon: const Icon(Icons.lock),
+                    onPressed: () {
+                      vaults.lock(v);
+                      TempFiles.clearViewCache();
+                    },
+                  ),
+                ])
               : null,
         ),
       const Divider(),

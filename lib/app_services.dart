@@ -9,6 +9,7 @@ import 'services/intruders.dart';
 import 'services/known_vaults.dart';
 import 'services/settings.dart';
 import 'services/vault_security.dart';
+import 'services/vault_settings.dart';
 import 'services/file_tools.dart';
 import 'services/storage.dart';
 import 'services/trash.dart';
@@ -42,6 +43,7 @@ class AppServices {
   final intruders = Intruders();
   final backup = BackupService();
   final security = VaultSecurity();
+  late final vaultSettings = VaultSettings(settings);
 
   /// Klembord voor kopiëren/knippen in de bestandsbrowser.
   List<FileSystemEntity> clipboard = [];
