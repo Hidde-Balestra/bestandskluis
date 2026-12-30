@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import '../crypto/vault_crypto.dart';
 import '../crypto/vault_manager.dart';
 import 'trash.dart';
+import '../l10n/tr.dart';
 
 /// Kopiëren, verplaatsen en verwijderen, met automatische versleuteling
 /// bij het in of uit een kluis zetten.
@@ -26,13 +27,13 @@ class FileOps {
       {required bool move, void Function(String name)? onItem}) async {
     final destRoot = vaults.vaultRootFor(destDir);
     if (destRoot != null && vaults.keyFor(destRoot) == null) {
-      throw StateError('De doelkluis is vergrendeld');
+      throw StateError(tr('De doelkluis is vergrendeld'));
     }
     for (final item in items) {
       final norm = p.normalize(p.absolute(item.path));
       final dest = p.normalize(p.absolute(destDir));
       if (item is Directory && (dest == norm || p.isWithin(norm, dest))) {
-        throw StateError('Een map kan niet in zichzelf worden geplaatst');
+        throw StateError(tr('Een map kan niet in zichzelf worden geplaatst'));
       }
       await _transferOne(item, destDir, destRoot, move, onItem);
     }
@@ -48,7 +49,7 @@ class FileOps {
     if (item is Directory) {
       final isVault = vaults.isVaultRoot(item.path);
       if (isVault && destRoot != null) {
-        throw StateError('Een kluis kan niet in een andere kluis');
+        throw StateError(tr('Een kluis kan niet in een andere kluis'));
       }
       // Zelfde "kluiswereld" of een complete kluis: gewoon verplaatsen/kopiëren.
       if (srcRoot == destRoot || isVault) {
@@ -95,7 +96,7 @@ class FileOps {
       return;
     }
     if (encrypted && srcKey == null) {
-      throw StateError('De bronkluis is vergrendeld');
+      throw StateError(tr('De bronkluis is vergrendeld'));
     }
 
     if (encrypted && destKey == null) {
@@ -151,7 +152,7 @@ class FileOps {
   /// Hernoemt; in een kluis blijft de .bkv-extensie behouden.
   Future<FileSystemEntity> rename(FileSystemEntity e, String newName) async {
     if (newName.isEmpty || newName.contains('/') || newName.contains('\\')) {
-      throw ArgumentError('Ongeldige naam');
+      throw ArgumentError(tr('Ongeldige naam'));
     }
     final name = p.basename(e.path);
     final inVault = vaults.vaultRootFor(e.parent.path) != null;
@@ -159,7 +160,7 @@ class FileOps {
     if ((VaultCrypto.hasEncryptedName(name) ||
             VaultCrypto.hasEncryptedFolderName(name)) &&
         key == null) {
-      throw StateError('Ontgrendel de kluis eerst');
+      throw StateError(tr('Ontgrendel de kluis eerst'));
     }
     final real = (e is File && inVault && VaultCrypto.isEncryptedName(name))
         ? VaultCrypto.encryptedName(newName, key)
@@ -168,7 +169,7 @@ class FileOps {
             : newName;
     final target = p.join(e.parent.path, real);
     if (await FileSystemEntity.type(target) != FileSystemEntityType.notFound) {
-      throw StateError('Er bestaat al een item met deze naam');
+      throw StateError(tr('Er bestaat al een item met deze naam'));
     }
     return e.rename(target);
   }

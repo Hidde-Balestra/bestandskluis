@@ -7,6 +7,7 @@ import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart';
 import 'package:cryptography/dart.dart';
+import '../l10n/tr.dart';
 
 /// Versleutelingsformaat voor bestanden in een kluis (versie 1).
 ///
@@ -99,8 +100,7 @@ class VaultCrypto {
         .replaceAll('=', '');
     final result = '$encoded$ext';
     if (result.length > maxNameBytes) {
-      throw StateError('Name is too long for a vault with encrypted names '
-          '(about 150 characters at most)');
+      throw StateError(tr('Naam is te lang voor een kluis met versleutelde namen (maximaal ongeveer 150 tekens)'));
     }
     return result;
   }
@@ -186,8 +186,7 @@ class VaultCrypto {
         .replaceAll('=', '');
     final result = '$encoded$nameExtension';
     if (result.length > maxNameBytes) {
-      throw StateError('Bestandsnaam is te lang voor een kluis met '
-          'versleutelde namen (maximaal ongeveer 150 tekens)');
+      throw StateError(tr('Bestandsnaam is te lang voor een kluis met versleutelde namen (maximaal ongeveer 150 tekens)'));
     }
     return result;
   }
@@ -268,7 +267,7 @@ class VaultCrypto {
       final header = await raf.read(headerLength);
       if (header.length != headerLength ||
           !List.generate(4, (i) => header[i] == magic[i]).every((b) => b)) {
-        throw const VaultFormatException('Geen kluisbestand');
+        throw VaultFormatException(tr('Geen kluisbestand'));
       }
       final key = await _fileKey(master, header.sublist(8, 24));
       return (header: header, fileKey: await key.extractBytes());
@@ -335,17 +334,17 @@ class VaultCrypto {
     try {
       final total = await raf.length();
       if (total < headerLength + tagLength) {
-        throw const VaultFormatException('Bestand is te kort');
+        throw VaultFormatException(tr('Bestand is te kort'));
       }
       final header = await raf.read(headerLength);
       for (var i = 0; i < 4; i++) {
         if (header[i] != magic[i]) {
-          throw const VaultFormatException('Geen kluisbestand');
+          throw VaultFormatException(tr('Geen kluisbestand'));
         }
       }
       final chunkSize = ByteData.sublistView(header).getUint32(4);
       if (chunkSize == 0 || chunkSize > 64 * 1024 * 1024) {
-        throw const VaultFormatException('Ongeldige blokgrootte');
+        throw VaultFormatException(tr('Ongeldige blokgrootte'));
       }
       final key = await _fileKey(master, header.sublist(8, 24));
       final body = total - headerLength;
@@ -359,12 +358,12 @@ class VaultCrypto {
         final last = index == chunks - 1;
         final len = last ? total - pos : chunkSize + tagLength;
         if (len < tagLength) {
-          throw const VaultFormatException('Beschadigd blok');
+          throw VaultFormatException(tr('Beschadigd blok'));
         }
         await raf.setPosition(pos);
         final data = await raf.read(len);
         if (data.length != len) {
-          throw const VaultFormatException('Onverwacht einde van bestand');
+          throw VaultFormatException(tr('Onverwacht einde van bestand'));
         }
         final List<int> clear;
         try {
@@ -481,12 +480,12 @@ class VaultFormatException implements Exception {
   const VaultFormatException(this.message);
   final String message;
   @override
-  String toString() => 'Ongeldig kluisbestand: $message';
+  String toString() => tr('Ongeldig kluisbestand: {0}', [message]);
 }
 
 class VaultAuthException implements Exception {
   const VaultAuthException();
   @override
   String toString() =>
-      'Ontsleutelen mislukt: verkeerde sleutel of het bestand is gewijzigd';
+      tr('Ontsleutelen mislukt: verkeerde sleutel of het bestand is gewijzigd');
 }

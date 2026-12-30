@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 
 import '../crypto/vault_crypto.dart';
 import '../crypto/vault_manager.dart';
+import '../l10n/tr.dart';
 
 /// Een bestand met zijn leesbare naam en (inhouds)grootte.
 class FileInfo {
@@ -112,7 +113,7 @@ class FileTools {
       final info = _info(f, st);
       if (info == null || info.size < minSize) continue;
       bySize.putIfAbsent(info.size, () => []).add(info);
-      if (++n % 200 == 0) onProgress?.call('$n bestanden bekeken');
+      if (++n % 200 == 0) onProgress?.call(tr('{0} bestanden bekeken', [n]));
     }
     final groups = <List<FileInfo>>[];
     final candidates = bySize.values.where((l) => l.length > 1).toList();
@@ -130,7 +131,7 @@ class FileTools {
           groups.add(g);
         }
       }
-      onProgress?.call('Inhoud vergelijken: ${++done} / ${candidates.length}');
+      onProgress?.call(tr('Inhoud vergelijken: {0} / {1}', [++done, candidates.length]));
     }
     groups.sort((a, b) =>
         (b.first.size * (b.length - 1)).compareTo(a.first.size * (a.length - 1)));
@@ -163,7 +164,7 @@ class FileTools {
           largest.removeRange(top, largest.length);
         }
       }
-      if (count % 500 == 0) onProgress?.call('$count bestanden geteld');
+      if (count % 500 == 0) onProgress?.call(tr('{0} bestanden geteld', [count]));
     }
     largest.sort((a, b) => b.size.compareTo(a.size));
     if (largest.length > top) largest.removeRange(top, largest.length);

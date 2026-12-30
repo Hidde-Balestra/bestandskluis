@@ -10,6 +10,7 @@ import '../crypto/vault_crypto.dart';
 import '../crypto/vault_manager.dart';
 import '../ftp/ftp_client.dart';
 import 'ftp_controller.dart';
+import '../l10n/tr.dart';
 
 /// Resultaat van een back-up.
 class BackupResult {
@@ -19,8 +20,8 @@ class BackupResult {
   List<String> errors;
 
   String get summary => errors.isEmpty
-      ? '$uploaded bijgewerkt, $unchanged ongewijzigd'
-      : '$uploaded bijgewerkt, ${errors.length} mislukt: ${errors.first}';
+      ? tr('{0} bijgewerkt, {1} ongewijzigd', [uploaded, unchanged])
+      : tr('{0} bijgewerkt, {1} mislukt: {2}', [uploaded, errors.length, errors.first]);
 }
 
 /// Zet de versleutelde kluisbestanden op een FTP-server.
@@ -59,7 +60,7 @@ class VaultBackup {
     final base = remoteBase.startsWith('/') ? remoteBase : '/$remoteBase';
     for (final root in vaultRoots) {
       if (!File(p.join(root, VaultManager.markerName)).existsSync()) {
-        result.errors.add('${p.basename(root)}: geen kluis meer');
+        result.errors.add(tr('{0}: geen kluis meer', [p.basename(root)]));
         continue;
       }
       final remoteRoot = p.posix.join(base, p.basename(root));
@@ -161,7 +162,7 @@ class VaultRestore {
         }
       }
       if (!await marker.exists()) {
-        throw StateError('Dit is geen kluis-back-up (het kluisbestand ontbreekt)');
+        throw StateError(tr('Dit is geen kluis-back-up (het kluisbestand ontbreekt)'));
       }
       return target;
     } catch (_) {
@@ -255,7 +256,7 @@ class BackupService extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_kConn);
     final conn = raw == null ? null : SavedConnection.decode(raw);
-    if (conn == null) throw StateError('Stel eerst een back-upserver in');
+    if (conn == null) throw StateError(tr('Stel eerst een back-upserver in'));
     final password = await FtpController.savedPassword(conn) ?? '';
     final client = await FtpClient.connect(conn.host,
         port: conn.port,
@@ -275,7 +276,7 @@ class BackupService extends ChangeNotifier {
     final conn = raw == null ? null : SavedConnection.decode(raw);
     final roots = prefs.getStringList(_kVaults) ?? [];
     if (conn == null || roots.isEmpty) {
-      throw StateError('Stel eerst een server en kluizen in');
+      throw StateError(tr('Stel eerst een server en kluizen in'));
     }
     final password = await FtpController.savedPassword(conn) ?? '';
     BackupResult result;

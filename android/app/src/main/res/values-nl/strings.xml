@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_omschrijving">Kluizen vergrendelen of snel openen</string>
+    <string name="widget_vergrendel">Vergrendelen</string>
+    <string name="widget_open">Kluis openen</string>
+    <string name="kluizen_vergrendeld">Kluizen vergrendeld</string>
+    <string name="ftp_kanaal">FTP-server</string>
+    <string name="ftp_titel">Bestandskluis FTP-server</string>
+    <string name="ftp_actief">FTP-server is actief</string>
+    <string name="ftp_stoppen">Stoppen</string>
+</resources>

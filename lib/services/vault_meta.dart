@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 
 import '../crypto/vault_manager.dart';
 import 'memory_files.dart';
+import '../l10n/tr.dart';
 
 /// Favorieten en albums van één kluis.
 class VaultMeta {
@@ -63,7 +64,7 @@ class VaultMetaStore extends ChangeNotifier {
     final cached = _cache[root];
     if (cached != null) return cached;
     final key = vaults.keyFor(root);
-    if (key == null) throw StateError('Kluis is vergrendeld');
+    if (key == null) throw StateError(tr('Kluis is vergrendeld'));
     final f = _file(root);
     VaultMeta meta;
     if (await f.exists()) {
@@ -85,7 +86,7 @@ class VaultMetaStore extends ChangeNotifier {
 
   Future<void> _save(String root, VaultMeta meta) async {
     final key = vaults.keyFor(root);
-    if (key == null) throw StateError('Kluis is vergrendeld');
+    if (key == null) throw StateError(tr('Kluis is vergrendeld'));
     await MemoryFiles.writeText(_file(root), jsonEncode(meta.toJson()), key);
     notifyListeners();
   }
@@ -100,7 +101,7 @@ class VaultMetaStore extends ChangeNotifier {
 
   Future<bool> toggleFavorite(File f) async {
     final root = _rootOf(f);
-    if (root == null) throw StateError('Alleen voor bestanden in een kluis');
+    if (root == null) throw StateError(tr('Alleen voor bestanden in een kluis'));
     final meta = await load(root);
     final r = rel(root, f.path);
     final now = !meta.favorites.remove(r);

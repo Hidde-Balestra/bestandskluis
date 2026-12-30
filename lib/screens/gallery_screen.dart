@@ -16,6 +16,7 @@ import '../widgets/encrypted_thumb.dart';
 import '../widgets/media_items.dart';
 import 'location_scan_screen.dart';
 import 'media_viewer.dart';
+import '../l10n/tr.dart';
 
 class GalleryScreen extends StatefulWidget {
   const GalleryScreen({super.key});
@@ -163,11 +164,11 @@ class _GalleryScreenState extends State<GalleryScreen> {
   Future<void> _openAsset(int index) async {
     final items = _assets
         .map((a) => MediaItem(
-              name: a.title ?? 'Media',
+              name: a.title ?? tr('Media'),
               isVideo: a.type == AssetType.video,
               load: () async {
                 final f = await a.file;
-                if (f == null) throw StateError('Bestand niet beschikbaar');
+                if (f == null) throw StateError(tr('Bestand niet beschikbaar'));
                 return f;
               },
               share: () async {
@@ -204,18 +205,18 @@ class _GalleryScreenState extends State<GalleryScreen> {
   Future<void> _deleteSelected() async {
     final n = _selected.length;
     final ok = await confirmDialog(context,
-        title: 'Verwijderen',
+        title: tr('Verwijderen'),
         message: _vaultMode
-            ? '$n item(s) naar de prullenbak van de kluis verplaatsen?'
-            : '$n item(s) van het toestel verwijderen?',
-        confirm: 'Verwijderen',
+            ? tr('{0} item(s) naar de prullenbak van de kluis verplaatsen?', [n])
+            : tr('{0} item(s) van het toestel verwijderen?', [n]),
+        confirm: tr('Verwijderen'),
         destructive: true);
     if (!ok || !mounted) return;
     if (_vaultMode) {
       final files =
           _vaultFiles.where((f) => _selected.contains(f.path)).toList();
       await runWithProgress(
-          context, 'Verwijderen…', (_) => services.ops.delete(files));
+          context, tr('Verwijderen…'), (_) => services.ops.delete(files));
       setState(_selected.clear);
       await _loadVaultMedia();
     } else {
@@ -232,7 +233,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
       await TempFiles.share(files, services.vaults);
       if (mounted) {
         showMessage(context,
-            'Ontsleutelde kopie wordt over ${TempFiles.shareDelay.inMinutes} minuten verwijderd');
+            tr('Ontsleutelde kopie wordt over {0} minuten verwijderd', [TempFiles.shareDelay.inMinutes]));
       }
       return;
     }
@@ -255,7 +256,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
     final album = await showDialog<String>(
       context: context,
       builder: (ctx) => SimpleDialog(
-        title: const Text('Aan album toevoegen'),
+        title: Text(tr('Aan album toevoegen')),
         children: [
           for (final n in names)
             SimpleDialogOption(
@@ -263,13 +264,13 @@ class _GalleryScreenState extends State<GalleryScreen> {
           SimpleDialogOption(
             onPressed: () async {
               final n = await askText(ctx,
-                  title: 'Nieuw album', initial: '', label: 'Naam', confirm: 'Maken');
+                  title: tr('Nieuw album'), initial: '', label: tr('Naam'), confirm: tr('Maken'));
               if (ctx.mounted) Navigator.pop(ctx, n);
             },
-            child: const Row(children: [
+            child: Row(children: [
               Icon(Icons.add, size: 18),
               SizedBox(width: 8),
-              Text('Nieuw album…'),
+              Text(tr('Nieuw album…')),
             ]),
           ),
         ],
@@ -277,17 +278,17 @@ class _GalleryScreenState extends State<GalleryScreen> {
     );
     if (album == null || album.trim().isEmpty || !mounted) return;
     final files = _selectedVaultFiles;
-    await runWithProgress(context, 'Toevoegen…',
+    await runWithProgress(context, tr('Toevoegen…'),
         (_) => services.meta.addToAlbum(album.trim(), files));
     if (!mounted) return;
-    showMessage(context, '${files.length} item(s) toegevoegd aan "${album.trim()}"');
+    showMessage(context, tr('{0} item(s) toegevoegd aan "{1}"', [files.length, album.trim()]));
     setState(_selected.clear);
     await _loadVaultMedia();
   }
 
   Future<void> _favoriteSelected() async {
     final files = _selectedVaultFiles;
-    await runWithProgress(context, 'Favorieten…', (_) async {
+    await runWithProgress(context, tr('Favorieten…'), (_) async {
       for (final f in files) {
         if (!await services.meta.contains(f, null)) {
           await services.meta.toggleFavorite(f);
@@ -295,7 +296,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
       }
     });
     if (!mounted) return;
-    showMessage(context, '${files.length} item(s) bij favorieten');
+    showMessage(context, tr('{0} item(s) bij favorieten', [files.length]));
     setState(_selected.clear);
     await _loadVaultMedia();
   }
@@ -340,15 +341,15 @@ class _GalleryScreenState extends State<GalleryScreen> {
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
         children: [
-          chip('Alles', null),
-          chip('Favorieten', '', icon: Icons.star),
+          chip(tr('Alles'), null),
+          chip(tr('Favorieten'), '', icon: Icons.star),
           for (final a in _albums2)
             GestureDetector(
               onLongPress: () async {
                 final ok = await confirmDialog(context,
-                    title: 'Album "$a" verwijderen?',
-                    message: 'De foto\'s zelf blijven in de kluis.',
-                    confirm: 'Album verwijderen',
+                    title: tr('Album "{0}" verwijderen?', [a]),
+                    message: tr('De foto\'s zelf blijven in de kluis.'),
+                    confirm: tr('Album verwijderen'),
                     destructive: true);
                 if (!ok) return;
                 await services.meta.deleteAlbum(a);
@@ -372,7 +373,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
     final vaults = services.vaults.unlockedVaults.toList();
     if (vaults.isEmpty) {
       showMessage(context,
-          'Ontgrendel eerst een kluis (of versleutel een map) in Bestanden');
+          tr('Ontgrendel eerst een kluis (of versleutel een map) in Bestanden'));
       return;
     }
     final target = vaults.length == 1
@@ -380,7 +381,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
         : await showDialog<String>(
             context: context,
             builder: (ctx) => SimpleDialog(
-              title: const Text('Naar welke kluis?'),
+              title: Text(tr('Naar welke kluis?')),
               children: [
                 for (final v in vaults)
                   SimpleDialogOption(
@@ -392,14 +393,13 @@ class _GalleryScreenState extends State<GalleryScreen> {
     if (target == null || !mounted) return;
     final selected = _assets.where((a) => _selected.contains(a.id)).toList();
     final ok = await confirmDialog(context,
-        title: 'Naar kluis verplaatsen',
-        message: '${selected.length} item(s) versleutelen in '
-            '"${p.basename(target)}" en uit de galerij verwijderen?',
-        confirm: 'Verplaatsen');
+        title: tr('Naar kluis verplaatsen'),
+        message: tr('{0} item(s) versleutelen in "{1}" en uit de galerij verwijderen?', [selected.length, p.basename(target)]),
+        confirm: tr('Verplaatsen'));
     if (!ok || !mounted) return;
     final key = services.vaults.keyFor(target)!;
     final done = <String>[];
-    await runWithProgress(context, 'Versleutelen…', (update) async {
+    await runWithProgress(context, tr('Versleutelen…'), (update) async {
       for (var i = 0; i < selected.length; i++) {
         update('${i + 1} / ${selected.length}');
         final f = await selected[i].originFile;
@@ -433,16 +433,16 @@ class _GalleryScreenState extends State<GalleryScreen> {
               actions: [
                 if (!allSelected)
                   IconButton(
-                      tooltip: 'Alles selecteren',
+                      tooltip: tr('Alles selecteren'),
                       icon: const Icon(Icons.select_all),
                       onPressed: _vaultMode ? _selectAllVault : _selectAll)
                 else
                   IconButton(
-                      tooltip: 'Niets selecteren',
+                      tooltip: tr('Niets selecteren'),
                       icon: const Icon(Icons.deselect),
                       onPressed: () => setState(_selected.clear)),
                 IconButton(
-                  tooltip: 'Delen',
+                  tooltip: tr('Delen'),
                   icon: const Icon(Icons.share),
                   onPressed: () async {
                     try {
@@ -454,40 +454,40 @@ class _GalleryScreenState extends State<GalleryScreen> {
                 ),
                 if (!_vaultMode)
                   IconButton(
-                    tooltip: 'Naar kluis verplaatsen',
+                    tooltip: tr('Naar kluis verplaatsen'),
                     icon: const Icon(Icons.enhanced_encryption),
                     onPressed: _moveToVault,
                   ),
                 if (_vaultMode)
                   IconButton(
-                    tooltip: 'Aan album toevoegen',
+                    tooltip: tr('Aan album toevoegen'),
                     icon: const Icon(Icons.photo_album_outlined),
                     onPressed: _addToAlbum,
                   ),
                 if (_vaultMode)
                   IconButton(
-                    tooltip: 'Favoriet maken',
+                    tooltip: tr('Favoriet maken'),
                     icon: const Icon(Icons.star_border),
                     onPressed: _favoriteSelected,
                   ),
                 if (_vaultMode && _vaultFilter != null)
                   IconButton(
                     tooltip: _vaultFilter!.isEmpty
-                        ? 'Uit favorieten halen'
-                        : 'Uit album halen',
+                        ? tr('Uit favorieten halen')
+                        : tr('Uit album halen'),
                     icon: const Icon(Icons.remove_circle_outline),
                     onPressed: _removeFromAlbum,
                   ),
                 IconButton(
-                  tooltip: 'Verwijderen',
+                  tooltip: tr('Verwijderen'),
                   icon: const Icon(Icons.delete_outline),
                   onPressed: _deleteSelected,
                 ),
               ],
             )
-          : AppBar(title: const Text('Galerij'), actions: [
+          : AppBar(title: Text(tr('Galerij')), actions: [
               IconButton(
-                  tooltip: 'Locatie in foto\'s',
+                  tooltip: tr('Locatie in foto\'s'),
                   icon: const Icon(Icons.travel_explore),
                   onPressed: () => Navigator.push(
                       context,
@@ -495,7 +495,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
                           builder: (_) => const LocationScanScreen()))),
               if (_vaultMode ? _vaultFiles.isNotEmpty : _assets.isNotEmpty)
                 IconButton(
-                    tooltip: 'Alles selecteren',
+                    tooltip: tr('Alles selecteren'),
                     icon: const Icon(Icons.select_all),
                     onPressed: _vaultMode ? _selectAllVault : _selectAll),
             ]),
@@ -519,7 +519,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
             padding: const EdgeInsets.only(right: 6),
             child: FilterChip(
               avatar: const Icon(Icons.lock, size: 16),
-              label: const Text('Kluizen'),
+              label: Text(tr('Kluizen')),
               selected: _vaultMode,
               onSelected: (_) {
                 setState(() {
@@ -534,7 +534,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
             Padding(
               padding: const EdgeInsets.only(right: 6),
               child: ChoiceChip(
-                label: Text(a.isAll ? 'Alles' : a.name),
+                label: Text(a.isAll ? tr('Alles') : a.name),
                 selected: !_vaultMode && _album?.id == a.id,
                 onSelected: (_) {
                   setState(() {
@@ -555,14 +555,14 @@ class _GalleryScreenState extends State<GalleryScreen> {
     if (_access == false) {
       return Center(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Text('Geen toegang tot foto\'s en video\'s'),
+          Text(tr('Geen toegang tot foto\'s en video\'s')),
           const SizedBox(height: 12),
           FilledButton(
               onPressed: () async {
                 await PhotoManager.openSetting();
               },
-              child: const Text('Instellingen openen')),
-          TextButton(onPressed: _init, child: const Text('Opnieuw proberen')),
+              child: Text(tr('Instellingen openen'))),
+          TextButton(onPressed: _init, child: Text(tr('Opnieuw proberen'))),
         ]),
       );
     }
@@ -570,7 +570,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
       return Center(
           child: _loading || _hasMore && _album != null
               ? const CircularProgressIndicator()
-              : const Text('Geen media gevonden'));
+              : Text(tr('Geen media gevonden')));
     }
     return NotificationListener<ScrollNotification>(
       onNotification: (n) {
@@ -621,18 +621,17 @@ class _GalleryScreenState extends State<GalleryScreen> {
 
   Widget _vaultGrid() {
     if (services.vaults.unlockedVaults.isEmpty) {
-      return const Center(
+      return Center(
         child: Padding(
           padding: EdgeInsets.all(32),
           child: Text(
-              'Geen ontgrendelde kluizen. Open een kluis in Bestanden om de '
-              'foto\'s en video\'s erin hier te zien.',
+              tr('Geen ontgrendelde kluizen. Open een kluis in Bestanden om de foto\'s en video\'s erin hier te zien.'),
               textAlign: TextAlign.center),
         ),
       );
     }
     if (_vaultFiles.isEmpty) {
-      return const Center(child: Text('Geen foto\'s of video\'s in de kluizen'));
+      return Center(child: Text(tr('Geen foto\'s of video\'s in de kluizen')));
     }
     return GridView.builder(
       padding: const EdgeInsets.all(2),

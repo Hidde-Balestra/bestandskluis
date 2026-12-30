@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
+import '../l10n/tr.dart';
 
 class StorageRoot {
   const StorageRoot(this.name, this.path);
@@ -37,7 +38,7 @@ class Storage {
       final home = Platform.environment['HOME'] ??
           Platform.environment['USERPROFILE'] ??
           Directory.current.path;
-      return [StorageRoot('Thuismap', home)];
+      return [StorageRoot(tr('Thuismap'), home)];
     }
     final dirs = await getExternalStorageDirectories() ?? [];
     final roots = <StorageRoot>[];
@@ -47,12 +48,12 @@ class Storage {
       if (roots.any((r) => r.path == path)) continue;
       roots.add(StorageRoot(
           path == '/storage/emulated/0' || roots.isEmpty
-              ? 'Interne opslag'
-              : 'SD-kaart (${p.basename(path)})',
+              ? tr('Interne opslag')
+              : tr('SD-kaart ({0})', [p.basename(path)]),
           path));
     }
     if (roots.isEmpty) {
-      roots.add(const StorageRoot('Interne opslag', '/storage/emulated/0'));
+      roots.add(StorageRoot(tr('Interne opslag'), '/storage/emulated/0'));
     }
     return roots;
   }

@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import '../crypto/vault_crypto.dart';
 import '../crypto/vault_manager.dart';
 import 'file_ops.dart';
+import '../l10n/tr.dart';
 
 /// Zip-bestanden maken en uitpakken, ook in en uit kluizen.
 ///
@@ -54,7 +55,7 @@ class ZipOps {
           final key = ops.keyForFile(e);
           if (VaultCrypto.isEncryptedName(p.basename(e.path)) &&
               vaults.vaultRootFor(e.parent.path) != null) {
-            if (key == null) throw StateError('Kluis is vergrendeld');
+            if (key == null) throw StateError(tr('Kluis is vergrendeld'));
             final plain = File(p.join(work.path, 'f'));
             await VaultCrypto.decryptFile(e, plain, key);
             await enc.addFile(plain, inZip);
@@ -84,7 +85,7 @@ class ZipOps {
       final key = ops.keyForFile(zip);
       if (VaultCrypto.isEncryptedName(p.basename(zip.path)) &&
           vaults.vaultRootFor(zip.parent.path) != null) {
-        if (key == null) throw StateError('Kluis is vergrendeld');
+        if (key == null) throw StateError(tr('Kluis is vergrendeld'));
         source = File(p.join(tmp.path, 'bron.zip'));
         await VaultCrypto.decryptFile(zip, source, key);
       }

@@ -6,6 +6,7 @@ import '../app_services.dart';
 import '../crypto/vault_manager.dart';
 import '../util/format.dart';
 import 'storage.dart';
+import '../l10n/tr.dart';
 
 /// Verplaatst nieuwe camerafoto's en -video's automatisch naar een kluis.
 ///
@@ -21,7 +22,7 @@ class CameraMover {
   static Future<List<Directory>> _cameraDirs() async {
     final roots = await Storage.roots();
     return [
-      for (final r in roots) Directory(p.join(r.path, 'DCIM', 'Camera')),
+      for (final r in roots) Directory(p.join(r.path, 'DCIM', tr('Camera'))),
     ].where((d) => d.existsSync()).toList();
   }
 

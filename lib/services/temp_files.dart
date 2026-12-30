@@ -10,6 +10,7 @@ import '../crypto/vault_crypto.dart';
 import 'metadata_strip.dart';
 import 'thumbnails.dart';
 import '../crypto/vault_manager.dart';
+import '../l10n/tr.dart';
 
 /// Tijdelijk ontsleutelde kopieën voor bekijken en delen.
 ///
@@ -35,7 +36,7 @@ class TempFiles {
   /// tijdelijke kopie als het in een kluis zit.
   static Future<File> plainFor(File file, SecretKey? key) async {
     if (!VaultCrypto.isEncryptedName(p.basename(file.path))) return file;
-    if (key == null) throw StateError('Kluis is vergrendeld');
+    if (key == null) throw StateError(tr('Kluis is vergrendeld'));
     final st = await file.stat();
     final cacheKey = '${file.path}|${st.modified.millisecondsSinceEpoch}';
     final cached = _viewCache[cacheKey];
@@ -72,7 +73,7 @@ class TempFiles {
       if (VaultCrypto.isEncryptedName(name) &&
           vaults.vaultRootFor(f.parent.path) != null) {
         final key = vaults.keyForDir(f.parent.path);
-        if (key == null) throw StateError('Kluis is vergrendeld');
+        if (key == null) throw StateError(tr('Kluis is vergrendeld'));
         plainName = VaultCrypto.plainName(name, key);
         readable = VaultManager.uniqueFile((await shareTo()).path, plainName);
         await VaultCrypto.decryptFile(f, readable, key);

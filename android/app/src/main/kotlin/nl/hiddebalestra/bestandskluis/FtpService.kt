@@ -24,11 +24,11 @@ class FtpService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val text = intent?.getStringExtra(EXTRA_TEXT) ?: "FTP-server is actief"
+        val text = intent?.getStringExtra(EXTRA_TEXT) ?: getString(R.string.ftp_actief)
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= 26) {
             nm.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "FTP-server", NotificationManager.IMPORTANCE_LOW)
+                NotificationChannel(CHANNEL_ID, getString(R.string.ftp_kanaal), NotificationManager.IMPORTANCE_LOW)
             )
         }
         val piFlags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
@@ -52,12 +52,12 @@ class FtpService : Service() {
         }
         @Suppress("DEPRECATION")
         val notification = builder
-            .setContentTitle("Bestandskluis FTP-server")
+            .setContentTitle(getString(R.string.ftp_titel))
             .setContentText(text)
             .setSmallIcon(R.drawable.ic_stat_ftp)
             .setOngoing(true)
             .setContentIntent(open)
-            .addAction(Notification.Action.Builder(null, "Stoppen", stop).build())
+            .addAction(Notification.Action.Builder(null, getString(R.string.ftp_stoppen), stop).build())
             .build()
         if (Build.VERSION.SDK_INT >= 34) {
             startForeground(

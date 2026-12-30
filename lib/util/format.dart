@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+
+import '../l10n/tr.dart';
 import 'package:path/path.dart' as p;
 
 import '../crypto/vault_crypto.dart';
@@ -16,9 +18,7 @@ String formatSize(int bytes) {
   return '${v.toStringAsFixed(v < 10 ? 1 : 0)} ${units[i]}';
 }
 
-final _date = DateFormat('d MMM yyyy HH:mm', 'nl');
-
-String formatDate(DateTime t) => _date.format(t);
+String formatDate(DateTime t) => DateFormat('d MMM yyyy HH:mm', appLanguage).format(t);
 
 enum FileKind { image, video, audio, text, pdf, archive, apk, other }
 

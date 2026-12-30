@@ -1,4 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="widget_omschrijving">Kluizen vergrendelen of snel openen</string>
+    <string name="widget_omschrijving">Lock vaults or open one quickly</string>
+    <string name="widget_vergrendel">Lock</string>
+    <string name="widget_open">Open vault</string>
+    <string name="kluizen_vergrendeld">Vaults locked</string>
+    <string name="ftp_kanaal">FTP server</string>
+    <string name="ftp_titel">Bestandskluis FTP server</string>
+    <string name="ftp_actief">FTP server is running</string>
+    <string name="ftp_stoppen">Stop</string>
 </resources>

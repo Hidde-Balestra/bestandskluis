@@ -13,6 +13,7 @@ import '../services/temp_files.dart';
 import '../util/format.dart';
 import '../widgets/dialogs.dart';
 import 'browser_screen.dart';
+import '../l10n/tr.dart';
 
 /// Bladeren op een externe FTP-server.
 class FtpRemoteScreen extends StatefulWidget {
@@ -90,7 +91,7 @@ class _FtpRemoteScreenState extends State<FtpRemoteScreen> {
       await c.download(_join(e.name), target, onProgress: (n) {
         if (e.size > 0 && mounted) setState(() => _progress = n / e.size);
       });
-      if (mounted) showMessage(context, 'Opgeslagen in ${target.path}');
+      if (mounted) showMessage(context, tr('Opgeslagen in {0}', [target.path]));
     } catch (err) {
       if (mounted) showError(context, err);
     } finally {
@@ -135,7 +136,7 @@ class _FtpRemoteScreenState extends State<FtpRemoteScreen> {
   }
 
   Future<void> _mkdir() async {
-    final name = await askText(context, title: 'Nieuwe map', initial: 'Nieuwe map');
+    final name = await askText(context, title: tr('Nieuwe map'), initial: tr('Nieuwe map'));
     if (name == null || name.isEmpty) return;
     try {
       await c.mkdir(_join(name));
@@ -151,15 +152,15 @@ class _FtpRemoteScreenState extends State<FtpRemoteScreen> {
         case 'download':
           await _download(e);
         case 'rename':
-          final n = await askText(context, title: 'Hernoemen', initial: e.name);
+          final n = await askText(context, title: tr('Hernoemen'), initial: e.name);
           if (n == null || n.isEmpty || n == e.name) return;
           await c.rename(_join(e.name), _join(n));
           await _load();
         case 'delete':
           final ok = await confirmDialog(context,
-              title: 'Verwijderen',
-              message: '"${e.name}" op de server verwijderen?',
-              confirm: 'Verwijderen',
+              title: tr('Verwijderen'),
+              message: tr('"{0}" op de server verwijderen?', [e.name]),
+              confirm: tr('Verwijderen'),
               destructive: true);
           if (!ok) return;
           e.isDir ? await c.rmdir(_join(e.name)) : await c.delete(_join(e.name));
@@ -188,11 +189,11 @@ class _FtpRemoteScreenState extends State<FtpRemoteScreen> {
               IconButton(
                   icon: const Icon(Icons.arrow_upward), onPressed: _up),
             IconButton(
-                tooltip: 'Nieuwe map',
+                tooltip: tr('Nieuwe map'),
                 icon: const Icon(Icons.create_new_folder_outlined),
                 onPressed: _mkdir),
             IconButton(
-                tooltip: 'Vernieuwen',
+                tooltip: tr('Vernieuwen'),
                 icon: const Icon(Icons.refresh),
                 onPressed: _load),
           ],
@@ -209,7 +210,7 @@ class _FtpRemoteScreenState extends State<FtpRemoteScreen> {
         floatingActionButton: FloatingActionButton.extended(
           onPressed: _transfer == null ? _upload : null,
           icon: const Icon(Icons.upload),
-          label: const Text('Uploaden'),
+          label: Text(tr('Uploaden')),
         ),
         body: _loading
             ? const Center(child: CircularProgressIndicator())
@@ -219,7 +220,7 @@ class _FtpRemoteScreenState extends State<FtpRemoteScreen> {
                         padding: const EdgeInsets.all(24),
                         child: Text(_error!, textAlign: TextAlign.center)))
                 : _entries.isEmpty
-                    ? const Center(child: Text('Lege map'))
+                    ? Center(child: Text(tr('Lege map')))
                     : RefreshIndicator(
                         onRefresh: _load,
                         child: ListView.builder(
@@ -242,13 +243,13 @@ class _FtpRemoteScreenState extends State<FtpRemoteScreen> {
                                 onSelected: (a) => _action(e, a),
                                 itemBuilder: (_) => [
                                   if (!e.isDir)
-                                    const PopupMenuItem(
+                                    PopupMenuItem(
                                         value: 'download',
-                                        child: Text('Downloaden')),
-                                  const PopupMenuItem(
-                                      value: 'rename', child: Text('Hernoemen')),
-                                  const PopupMenuItem(
-                                      value: 'delete', child: Text('Verwijderen')),
+                                        child: Text(tr('Downloaden'))),
+                                  PopupMenuItem(
+                                      value: 'rename', child: Text(tr('Hernoemen'))),
+                                  PopupMenuItem(
+                                      value: 'delete', child: Text(tr('Verwijderen'))),
                                 ],
                               ),
                             );

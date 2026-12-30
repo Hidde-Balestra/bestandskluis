@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'system_bridge.dart';
+import '../l10n/tr.dart';
 
 /// Hoe de sleutel van een kluis voor snel ontgrendelen is bewaard.
 enum BiometricMode {
@@ -59,28 +60,28 @@ class BiometricUnlock extends ChangeNotifier {
   final _soft = const FlutterSecureStorage();
 
   /// Aan de vingerafdruk gebonden opslag.
-  final _hard = const FlutterSecureStorage(
+  FlutterSecureStorage get _hard => FlutterSecureStorage(
     aOptions: AndroidOptions.biometric(
       enforceBiometrics: true,
       requireBiometricsPerOperation: true,
       biometricType: AndroidBiometricType.strongBiometricOnly,
       storageNamespace: 'kluissleutels_vingerafdruk',
-      biometricPromptTitle: 'Kluis ontgrendelen',
-      biometricPromptSubtitle: 'Gebruik je vingerafdruk',
-      biometricPromptNegativeButton: 'Wachtwoord gebruiken',
+      biometricPromptTitle: tr('Kluis ontgrendelen'),
+      biometricPromptSubtitle: tr('Gebruik je vingerafdruk'),
+      biometricPromptNegativeButton: tr('Wachtwoord gebruiken'),
     ),
   );
 
   /// Aan de schermvergrendeling (vingerafdruk of pincode) gebonden opslag.
-  final _cred = const FlutterSecureStorage(
+  FlutterSecureStorage get _cred => FlutterSecureStorage(
     aOptions: AndroidOptions.biometric(
       enforceBiometrics: true,
       requireBiometricsPerOperation: true,
       biometricType: AndroidBiometricType.biometricOrDeviceCredential,
       storageNamespace: 'kluissleutels_schermslot',
-      biometricPromptTitle: 'Kluis ontgrendelen',
-      biometricPromptSubtitle: 'Gebruik de ontgrendeling van je telefoon',
-      biometricPromptNegativeButton: 'Wachtwoord gebruiken',
+      biometricPromptTitle: tr('Kluis ontgrendelen'),
+      biometricPromptSubtitle: tr('Gebruik de ontgrendeling van je telefoon'),
+      biometricPromptNegativeButton: tr('Wachtwoord gebruiken'),
     ),
   );
 
@@ -245,7 +246,7 @@ class BiometricUnlock extends ChangeNotifier {
       await s.write(key: id, value: 'ok');
       final v = await s.read(key: id);
       await s.delete(key: id).catchError((_) {});
-      return v == 'ok' ? null : 'Testwaarde kwam niet terug';
+      return v == 'ok' ? null : tr('Testwaarde kwam niet terug');
     } catch (e) {
       await s.delete(key: id).catchError((_) {});
       return '$e';

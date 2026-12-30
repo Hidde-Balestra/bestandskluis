@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 
 import '../crypto/vault_crypto.dart';
 import '../crypto/vault_manager.dart';
+import '../l10n/tr.dart';
 
 /// Eén item in de prullenbak.
 class TrashItem {
@@ -197,7 +198,7 @@ class Trash extends ChangeNotifier {
     await Directory(parent).create(recursive: true);
     final key = item.vaultRoot == null ? null : vaults.keyFor(item.vaultRoot!);
     if (VaultCrypto.hasEncryptedName(p.basename(item.original)) && key == null) {
-      throw StateError('Ontgrendel eerst de kluis');
+      throw StateError(tr('Ontgrendel eerst de kluis'));
     }
     final target = VaultManager.uniqueFile(
         parent, p.basename(item.original),

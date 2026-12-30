@@ -9,6 +9,7 @@ import '../services/file_tools.dart';
 import '../services/trash.dart';
 import '../util/format.dart';
 import '../widgets/dialogs.dart';
+import '../l10n/tr.dart';
 
 // --- Prullenbak ---------------------------------------------------------------
 
@@ -20,7 +21,7 @@ class TrashScreen extends StatefulWidget {
 
 class _TrashScreenState extends State<TrashScreen> {
   List<TrashItem>? _items;
-  final _date = DateFormat('d MMM yyyy HH:mm', 'nl');
+  final _date = DateFormat('d MMM yyyy HH:mm', appLanguage);
 
   @override
   void initState() {
@@ -34,19 +35,19 @@ class _TrashScreenState extends State<TrashScreen> {
   }
 
   Future<void> _restore(TrashItem i) async {
-    final ok = await runWithProgress(context, 'Terugzetten…', (_) async {
+    final ok = await runWithProgress(context, tr('Terugzetten…'), (_) async {
       await services.trash.restore(i);
       return true;
     });
-    if (ok == true && mounted) showMessage(context, '"${i.name}" is teruggezet');
+    if (ok == true && mounted) showMessage(context, tr('"{0}" is teruggezet', [i.name]));
     await _load();
   }
 
   Future<void> _deleteForever(TrashItem i) async {
     final ok = await confirmDialog(context,
-        title: 'Definitief verwijderen',
-        message: '"${i.name}" kan daarna niet meer worden teruggezet.',
-        confirm: 'Verwijderen',
+        title: tr('Definitief verwijderen'),
+        message: tr('"{0}" kan daarna niet meer worden teruggezet.', [i.name]),
+        confirm: tr('Verwijderen'),
         destructive: true);
     if (!ok) return;
     await services.trash.deleteForever(i);
@@ -56,12 +57,12 @@ class _TrashScreenState extends State<TrashScreen> {
   Future<void> _empty() async {
     final items = _items ?? [];
     final ok = await confirmDialog(context,
-        title: 'Prullenbak legen',
-        message: '${items.length} item(s) definitief verwijderen?',
-        confirm: 'Legen',
+        title: tr('Prullenbak legen'),
+        message: tr('{0} item(s) definitief verwijderen?', [items.length]),
+        confirm: tr('Legen'),
         destructive: true);
     if (!ok || !mounted) return;
-    await runWithProgress(context, 'Legen…', (_) async {
+    await runWithProgress(context, tr('Legen…'), (_) async {
       for (final i in items) {
         await services.trash.deleteForever(i);
       }
@@ -73,22 +74,21 @@ class _TrashScreenState extends State<TrashScreen> {
   Widget build(BuildContext context) {
     final items = _items;
     return Scaffold(
-      appBar: AppBar(title: const Text('Prullenbak'), actions: [
+      appBar: AppBar(title: Text(tr('Prullenbak')), actions: [
         if (items != null && items.isNotEmpty)
           IconButton(
-              tooltip: 'Legen',
+              tooltip: tr('Legen'),
               icon: const Icon(Icons.delete_forever),
               onPressed: _empty),
       ]),
       body: items == null
           ? const Center(child: CircularProgressIndicator())
           : items.isEmpty
-              ? const Center(
+              ? Center(
                   child: Padding(
                   padding: EdgeInsets.all(32),
                   child: Text(
-                      'De prullenbak is leeg.\nVerwijderde bestanden blijven hier '
-                      '${Trash.keepDays} dagen staan.',
+                      tr('De prullenbak is leeg.\nVerwijderde bestanden blijven hier {0} dagen staan.', [Trash.keepDays]),
                       textAlign: TextAlign.center),
                 ))
               : ListView.builder(
@@ -104,18 +104,17 @@ class _TrashScreenState extends State<TrashScreen> {
                               : iconFor(kindOf(i.name)))),
                       title: Text(i.name, overflow: TextOverflow.ellipsis),
                       subtitle: Text(
-                          '${services.vaults.displayPath(p.dirname(i.original))}\nVerwijderd ${_date.format(i.deleted)} · '
-                          'nog ${days < 0 ? 0 : days} dag(en)',
+                          tr('{0}\nVerwijderd {1} · nog {2} dag(en)', [services.vaults.displayPath(p.dirname(i.original)), _date.format(i.deleted), days < 0 ? 0 : days]),
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis),
                       isThreeLine: true,
                       trailing: PopupMenuButton<String>(
                         onSelected: (a) =>
                             a == 'terug' ? _restore(i) : _deleteForever(i),
-                        itemBuilder: (_) => const [
-                          PopupMenuItem(value: 'terug', child: Text('Terugzetten')),
+                        itemBuilder: (_) => [
+                          PopupMenuItem(value: 'terug', child: Text(tr('Terugzetten'))),
                           PopupMenuItem(
-                              value: 'weg', child: Text('Definitief verwijderen')),
+                              value: 'weg', child: Text(tr('Definitief verwijderen'))),
                         ],
                       ),
                       onTap: () => _restore(i),
@@ -137,7 +136,7 @@ class DuplicatesScreen extends StatefulWidget {
 
 class _DuplicatesScreenState extends State<DuplicatesScreen> {
   List<List<FileInfo>>? _groups;
-  String _status = 'Zoeken…';
+  String _status = tr('Zoeken…');
 
   /// Paden die worden verwijderd (standaard alles behalve de oudste).
   final Set<String> _remove = {};
@@ -171,16 +170,15 @@ class _DuplicatesScreenState extends State<DuplicatesScreen> {
   Future<void> _delete() async {
     final files = _remove.map(File.new).toList();
     final ok = await confirmDialog(context,
-        title: 'Duplicaten verwijderen',
-        message: '${files.length} bestand(en) naar de prullenbak verplaatsen '
-            '(${formatSize(_saving)})?',
-        confirm: 'Verwijderen',
+        title: tr('Duplicaten verwijderen'),
+        message: tr('{0} bestand(en) naar de prullenbak verplaatsen ({1})?', [files.length, formatSize(_saving)]),
+        confirm: tr('Verwijderen'),
         destructive: true);
     if (!ok || !mounted) return;
     await runWithProgress(
-        context, 'Verwijderen…', (_) => services.ops.delete(files));
+        context, tr('Verwijderen…'), (_) => services.ops.delete(files));
     if (!mounted) return;
-    showMessage(context, '${files.length} duplicaten in de prullenbak');
+    showMessage(context, tr('{0} duplicaten in de prullenbak', [files.length]));
     setState(() => _groups = null);
     await _scan();
   }
@@ -189,7 +187,7 @@ class _DuplicatesScreenState extends State<DuplicatesScreen> {
   Widget build(BuildContext context) {
     final groups = _groups;
     return Scaffold(
-      appBar: AppBar(title: Text('Duplicaten in ${services.vaults.displayName(widget.dir.path)}')),
+      appBar: AppBar(title: Text(tr('Duplicaten in {0}', [services.vaults.displayName(widget.dir.path)]))),
       bottomNavigationBar: groups == null || groups.isEmpty
           ? null
           : SafeArea(
@@ -198,8 +196,7 @@ class _DuplicatesScreenState extends State<DuplicatesScreen> {
                 child: FilledButton.icon(
                   onPressed: _remove.isEmpty ? null : _delete,
                   icon: const Icon(Icons.delete_outline),
-                  label: Text('${_remove.length} verwijderen · '
-                      '${formatSize(_saving)} vrij'),
+                  label: Text(tr('{0} verwijderen · {1} vrij', [_remove.length, formatSize(_saving)])),
                 ),
               ),
             ),
@@ -211,7 +208,7 @@ class _DuplicatesScreenState extends State<DuplicatesScreen> {
               Text(_status),
             ]))
           : groups.isEmpty
-              ? const Center(child: Text('Geen duplicaten gevonden'))
+              ? Center(child: Text(tr('Geen duplicaten gevonden')))
               : ListView(children: [
                   for (final g in groups) ...[
                     ListTile(
@@ -249,7 +246,7 @@ class StorageScreen extends StatefulWidget {
 
 class _StorageScreenState extends State<StorageScreen> {
   StorageReport? _report;
-  String _status = 'Tellen…';
+  String _status = tr('Tellen…');
 
   @override
   void initState() {
@@ -284,7 +281,7 @@ class _StorageScreenState extends State<StorageScreen> {
                 subtitle: Text('${r.files} bestanden'),
               ),
               if (r.dirs.isNotEmpty) ...[
-                const ListTile(dense: true, title: Text('Mappen')),
+                ListTile(dense: true, title: Text(tr('Mappen'))),
                 for (final d in r.dirs.take(40))
                   ListTile(
                     leading: const Icon(Icons.folder),
@@ -305,7 +302,7 @@ class _StorageScreenState extends State<StorageScreen> {
                   ),
               ],
               if (r.largest.isNotEmpty) ...[
-                const ListTile(dense: true, title: Text('Grootste bestanden')),
+                ListTile(dense: true, title: Text(tr('Grootste bestanden'))),
                 for (final f in r.largest)
                   ListTile(
                     leading: Icon(

@@ -8,6 +8,7 @@ import '../screens/photo_editor_screen.dart';
 import '../services/media_server.dart';
 import '../services/temp_files.dart';
 import '../util/format.dart';
+import '../l10n/tr.dart';
 
 /// Viewer-item voor een bestand op het toestel (gewoon of in een kluis):
 /// - versleutelde video's worden gestreamd (geen kopie op schijf);
@@ -29,7 +30,7 @@ MediaItem mediaItemForFile(File f, String name, {required bool encrypted}) {
     stream: video && encrypted
         ? () async {
             final key = services.ops.keyForFile(f);
-            if (key == null) throw StateError('Kluis is vergrendeld');
+            if (key == null) throw StateError(tr('Kluis is vergrendeld'));
             return MediaServer.instance.register(f, key, name);
           }
         : null,

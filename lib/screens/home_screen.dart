@@ -18,6 +18,7 @@ import 'gallery_screen.dart';
 import 'settings_screen.dart';
 import 'downloader_screen.dart';
 import 'share_target_screen.dart';
+import '../l10n/tr.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -46,6 +47,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _lockSub = SystemBridge.lockRequests.listen(_lockAll);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       _onSettings();
+      SystemBridge.setLanguage(services.settings.language);
       final first = await SystemBridge.initial();
       if (first != null) _handle(first);
     });
@@ -129,7 +131,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final n = await CameraMover.run();
     if (n > 0 && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('$n nieuwe camerafoto(\'s) naar de kluis verplaatst')));
+          content: Text(tr('{0} nieuwe camerafoto(\'s) naar de kluis verplaatst', [n]))));
     }
   }
 
@@ -175,8 +177,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           services.vaults.unlockedVaults.isNotEmpty) {
         services.vaults.lockAll();
         TempFiles.clearViewCache();
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            content: Text('Kluizen zijn automatisch vergrendeld')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(tr('Kluizen zijn automatisch vergrendeld'))));
       } else {
         _moveCameraPhotos();
       }
@@ -213,14 +215,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               _visited.add(i);
             }),
             destinations: [
-              const NavigationDestination(
+              NavigationDestination(
                   icon: Icon(Icons.folder_outlined),
                   selectedIcon: Icon(Icons.folder),
-                  label: 'Bestanden'),
-              const NavigationDestination(
+                  label: tr('Bestanden')),
+              NavigationDestination(
                   icon: Icon(Icons.photo_library_outlined),
                   selectedIcon: Icon(Icons.photo_library),
-                  label: 'Galerij'),
+                  label: tr('Galerij')),
               NavigationDestination(
                   icon: Badge(
                       isLabelVisible: services.ftp.isRunning,
@@ -229,10 +231,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       isLabelVisible: services.ftp.isRunning,
                       child: const Icon(Icons.dns)),
                   label: 'FTP'),
-              const NavigationDestination(
+              NavigationDestination(
                   icon: Icon(Icons.settings_outlined),
                   selectedIcon: Icon(Icons.settings),
-                  label: 'Instellingen'),
+                  label: tr('Instellingen')),
             ],
           ),
         ),

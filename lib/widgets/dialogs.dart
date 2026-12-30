@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../l10n/tr.dart';
 
 /// Privé-toetsenbordmodus: het toetsenbord mag getypte woorden niet onthouden
 /// of voorstellen (gezet vanuit de instellingen).
@@ -8,7 +9,7 @@ bool privateKeyboard = true;
 Future<String?> askText(BuildContext context,
     {required String title,
     String initial = '',
-    String label = 'Naam',
+    String? label,
     String confirm = 'OK'}) {
   final c = TextEditingController(text: initial);
   // Selecteer de naam zonder extensie.
@@ -25,12 +26,12 @@ Future<String?> askText(BuildContext context,
         enableIMEPersonalizedLearning: !privateKeyboard,
         enableSuggestions: !privateKeyboard,
         autocorrect: !privateKeyboard,
-        decoration: InputDecoration(labelText: label),
+        decoration: InputDecoration(labelText: label ?? tr('Naam')),
         onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
       ),
       actions: [
         TextButton(
-            onPressed: () => Navigator.pop(ctx), child: const Text('Annuleren')),
+            onPressed: () => Navigator.pop(ctx), child: Text(tr('Annuleren'))),
         FilledButton(
             onPressed: () => Navigator.pop(ctx, c.text.trim()),
             child: Text(confirm)),
@@ -52,7 +53,7 @@ Future<bool> confirmDialog(BuildContext context,
       actions: [
         TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Annuleren')),
+            child: Text(tr('Annuleren'))),
         FilledButton(
           style: destructive
               ? FilledButton.styleFrom(
@@ -95,16 +96,16 @@ class _PasswordDialogState extends State<_PasswordDialog> {
 
   void _submit() {
     if (_a.text.isEmpty) {
-      setState(() => _error = 'Vul een wachtwoord in');
+      setState(() => _error = tr('Vul een wachtwoord in'));
       return;
     }
     if (widget.repeat) {
       if (_a.text.length < 6) {
-        setState(() => _error = 'Gebruik minstens 6 tekens');
+        setState(() => _error = tr('Gebruik minstens 6 tekens'));
         return;
       }
       if (_a.text != _b.text) {
-        setState(() => _error = 'Wachtwoorden komen niet overeen');
+        setState(() => _error = tr('Wachtwoorden komen niet overeen'));
         return;
       }
     }
@@ -131,7 +132,7 @@ class _PasswordDialogState extends State<_PasswordDialog> {
             enableSuggestions: false,
             autocorrect: false,
             decoration: InputDecoration(
-              labelText: 'Wachtwoord',
+              labelText: tr('Wachtwoord'),
               suffixIcon: IconButton(
                 icon: Icon(_hide ? Icons.visibility : Icons.visibility_off),
                 onPressed: () => setState(() => _hide = !_hide),
@@ -147,7 +148,7 @@ class _PasswordDialogState extends State<_PasswordDialog> {
               enableSuggestions: false,
               autocorrect: false,
               decoration:
-                  const InputDecoration(labelText: 'Herhaal wachtwoord'),
+                  InputDecoration(labelText: tr('Herhaal wachtwoord')),
               onSubmitted: (_) => _submit(),
             ),
           if (_error != null)
@@ -161,7 +162,7 @@ class _PasswordDialogState extends State<_PasswordDialog> {
       actions: [
         TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Annuleren')),
+            child: Text(tr('Annuleren'))),
         FilledButton(onPressed: _submit, child: const Text('OK')),
       ],
     );
@@ -247,11 +248,11 @@ class _PinDialogState extends State<_PinDialog> {
 
   void _submit() {
     if (!RegExp(r'^\d{4,12}$').hasMatch(_a.text)) {
-      setState(() => _error = 'Gebruik 4 tot 12 cijfers');
+      setState(() => _error = tr('Gebruik 4 tot 12 cijfers'));
       return;
     }
     if (widget.repeat && _a.text != _b.text) {
-      setState(() => _error = 'Pincodes komen niet overeen');
+      setState(() => _error = tr('Pincodes komen niet overeen'));
       return;
     }
     Navigator.pop(context, _a.text);
@@ -284,8 +285,8 @@ class _PinDialogState extends State<_PinDialog> {
           Text(widget.message!),
           const SizedBox(height: 8),
         ],
-        _field(_a, 'Pincode', autofocus: true, last: !widget.repeat),
-        if (widget.repeat) _field(_b, 'Herhaal pincode'),
+        _field(_a, tr('Pincode'), autofocus: true, last: !widget.repeat),
+        if (widget.repeat) _field(_b, tr('Herhaal pincode')),
         if (_error != null)
           Padding(
             padding: const EdgeInsets.only(top: 8),
@@ -297,10 +298,10 @@ class _PinDialogState extends State<_PinDialog> {
         if (!widget.repeat)
           TextButton(
               onPressed: () => Navigator.pop(context, askPinUsePassword),
-              child: const Text('Wachtwoord gebruiken')),
+              child: Text(tr('Wachtwoord gebruiken'))),
         TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Annuleren')),
+            child: Text(tr('Annuleren'))),
         FilledButton(onPressed: _submit, child: const Text('OK')),
       ],
     );

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../app_services.dart';
 import '../services/memory_files.dart';
 import '../widgets/dialogs.dart';
+import '../l10n/tr.dart';
 
 /// Tekstbestanden die in de app worden geopend.
 bool isTextFile(String name) {
@@ -75,7 +76,7 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
           widget.file, _text.text, services.ops.keyForFile(widget.file));
       if (!mounted) return true;
       setState(() => _saved = _text.text);
-      showMessage(context, 'Opgeslagen');
+      showMessage(context, tr('Opgeslagen'));
       return true;
     } catch (e) {
       if (mounted) showError(context, e);
@@ -92,14 +93,14 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
         final save = await showDialog<bool>(
           context: context,
           builder: (ctx) => AlertDialog(
-            title: const Text('Wijzigingen opslaan?'),
+            title: Text(tr('Wijzigingen opslaan?')),
             actions: [
               TextButton(
                   onPressed: () => Navigator.pop(ctx, false),
-                  child: const Text('Niet opslaan')),
+                  child: Text(tr('Niet opslaan'))),
               FilledButton(
                   onPressed: () => Navigator.pop(ctx, true),
-                  child: const Text('Opslaan')),
+                  child: Text(tr('Opslaan'))),
             ],
           ),
         );
@@ -114,12 +115,12 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
           actions: [
             if (!_loading && _error == null && !_editing)
               IconButton(
-                  tooltip: 'Bewerken',
+                  tooltip: tr('Bewerken'),
                   icon: const Icon(Icons.edit),
                   onPressed: () => setState(() => _editing = true)),
             if (_editing)
               IconButton(
-                  tooltip: 'Opslaan',
+                  tooltip: tr('Opslaan'),
                   icon: const Icon(Icons.save),
                   onPressed: _dirty ? _save : null),
           ],
@@ -143,8 +144,8 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
                       keyboardType: TextInputType.multiline,
                       textAlignVertical: TextAlignVertical.top,
                       style: const TextStyle(fontSize: 15, height: 1.4),
-                      decoration: const InputDecoration(
-                          border: InputBorder.none, hintText: 'Typ je notitie…'),
+                      decoration: InputDecoration(
+                          border: InputBorder.none, hintText: tr('Typ je notitie…')),
                       onChanged: (_) => setState(() {}),
                     ),
                   ),

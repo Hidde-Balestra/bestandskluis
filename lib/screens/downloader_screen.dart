@@ -12,12 +12,13 @@ import '../util/format.dart';
 import '../widgets/dialogs.dart';
 import '../widgets/vault_unlock.dart';
 import 'instagram_browser_screen.dart';
+import '../l10n/tr.dart';
 
 /// Een regel in de lijst van deze sessie (niet bewaard).
 class _Job {
   _Job(this.url);
   final Uri url;
-  String status = 'Zoeken…';
+  String status = tr('Zoeken…');
   double? progress;
   bool done = false;
   bool failed = false;
@@ -69,7 +70,7 @@ class _DownloaderScreenState extends State<DownloaderScreen> {
         _url.text = u.toString();
         await _start();
       } else if (mounted) {
-        showMessage(context, 'Geen link gevonden in de gedeelde tekst');
+        showMessage(context, tr('Geen link gevonden in de gedeelde tekst'));
       }
     }
   }
@@ -95,7 +96,7 @@ class _DownloaderScreenState extends State<DownloaderScreen> {
     final d = await Clipboard.getData(Clipboard.kTextPlain);
     final u = Downloader.findUrl(d?.text ?? '');
     if (u == null) {
-      if (mounted) showMessage(context, 'Geen link op het klembord');
+      if (mounted) showMessage(context, tr('Geen link op het klembord'));
       return;
     }
     _url.text = u.toString();
@@ -105,17 +106,16 @@ class _DownloaderScreenState extends State<DownloaderScreen> {
   Future<void> _start() async {
     final url = Downloader.findUrl(_url.text.trim());
     if (url == null) {
-      showMessage(context, 'Plak een link die met http(s):// begint');
+      showMessage(context, tr('Plak een link die met http(s):// begint'));
       return;
     }
     // Al eerder gedownload?
     final seen = await Downloader.seenLink(url);
     if (seen != null && mounted) {
       final again = await confirmDialog(context,
-          title: 'Al gedownload',
-          message: 'Deze link is op ${DateFormat('d MMM yyyy HH:mm', 'nl').format(seen)} '
-              'al gedownload. Toch opnieuw?',
-          confirm: 'Opnieuw');
+          title: tr('Al gedownload'),
+          message: tr('Deze link is op {0} al gedownload. Toch opnieuw?', [DateFormat('d MMM yyyy HH:mm', appLanguage).format(seen)]),
+          confirm: tr('Opnieuw'));
       if (!again) return;
     }
     if (!mounted) return;
@@ -146,7 +146,7 @@ class _DownloaderScreenState extends State<DownloaderScreen> {
         // sessie) ophalen.
         final code = Downloader.instagramCode(url);
         if (code == null || !mounted) rethrow;
-        setState(() => job.status = 'Openen in Instagram-venster…');
+        setState(() => job.status = tr('Openen in Instagram-venster…'));
         final viaBrowser = await Navigator.push<List<MediaLink>>(
             context,
             MaterialPageRoute(
@@ -156,7 +156,7 @@ class _DownloaderScreenState extends State<DownloaderScreen> {
       }
       // Meerdere foto's/video's (bijv. een carrousel): laat kiezen.
       if (links.length > 1 && mounted) {
-        setState(() => job.status = 'Kies wat je wilt downloaden…');
+        setState(() => job.status = tr('Kies wat je wilt downloaden…'));
         final chosen = await Navigator.push<List<MediaLink>>(
             context,
             MaterialPageRoute(
@@ -165,7 +165,7 @@ class _DownloaderScreenState extends State<DownloaderScreen> {
         if (chosen == null || chosen.isEmpty) {
           setState(() {
             job.done = true;
-            job.status = 'Geannuleerd';
+            job.status = tr('Geannuleerd');
           });
           return;
         }
@@ -175,8 +175,8 @@ class _DownloaderScreenState extends State<DownloaderScreen> {
       for (var i = 0; i < links.length; i++) {
         final l = links[i];
         setState(() => job.status = links.length > 1
-            ? 'Downloaden ${i + 1} / ${links.length}…'
-            : 'Downloaden…');
+            ? tr('Downloaden {0} / {1}…', [i + 1, links.length])
+            : tr('Downloaden…'));
         final r = await _dl.download(l, dir, key: key, page: url,
             onProgress: (got, total) {
           if (mounted) {
@@ -200,10 +200,10 @@ class _DownloaderScreenState extends State<DownloaderScreen> {
         job.progress = 1;
         job.duplicate = saved == 0 && dupes > 0;
         job.status = saved == 0
-            ? 'Dubbel: dit bestand heb je al gedownload'
+            ? tr('Dubbel: dit bestand heb je al gedownload')
             : [
                 '$saved opgeslagen${target != null ? ' (versleuteld in "${p.basename(target)}")' : ''}',
-                if (dupes > 0) '$dupes dubbel overgeslagen',
+                if (dupes > 0) tr('{0} dubbel overgeslagen', [dupes]),
               ].join(' · ');
       });
     } on DownloadFailure catch (e) {
@@ -229,14 +229,14 @@ class _DownloaderScreenState extends State<DownloaderScreen> {
   /// Wat de website per route antwoordde; te kopiëren om door te sturen.
   Future<void> _showTrace(_Job j) async {
     final text = [
-      'Bestandskluis downloader',
+      tr('Bestandskluis downloader'),
       'Link: ${Downloader.normalize(j.url)}',
       ...?j.trace,
     ].join('\n');
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Details'),
+        title: Text(tr('Details')),
         content: SingleChildScrollView(
           child: SelectableText(text,
               style: const TextStyle(fontFamily: 'monospace', fontSize: 12)),
@@ -245,12 +245,12 @@ class _DownloaderScreenState extends State<DownloaderScreen> {
           TextButton(
             onPressed: () {
               Clipboard.setData(ClipboardData(text: text));
-              showMessage(ctx, 'Gekopieerd');
+              showMessage(ctx, tr('Gekopieerd'));
             },
-            child: const Text('Kopiëren'),
+            child: Text(tr('Kopiëren')),
           ),
           FilledButton(
-              onPressed: () => Navigator.pop(ctx), child: const Text('Sluiten')),
+              onPressed: () => Navigator.pop(ctx), child: Text(tr('Sluiten'))),
         ],
       ),
     );
@@ -260,7 +260,7 @@ class _DownloaderScreenState extends State<DownloaderScreen> {
   Widget build(BuildContext context) {
     final vaults = services.known.paths;
     return Scaffold(
-      appBar: AppBar(title: const Text('Downloaden')),
+      appBar: AppBar(title: Text(tr('Downloaden'))),
       body: !_loaded
           ? const Center(child: CircularProgressIndicator())
           : ListView(padding: const EdgeInsets.all(16), children: [
@@ -271,10 +271,10 @@ class _DownloaderScreenState extends State<DownloaderScreen> {
                 autocorrect: !privateKeyboard,
                 keyboardType: TextInputType.url,
                 decoration: InputDecoration(
-                  labelText: 'Link',
+                  labelText: tr('Link'),
                   hintText: 'https://www.instagram.com/reel/…',
                   suffixIcon: IconButton(
-                      tooltip: 'Plakken',
+                      tooltip: tr('Plakken'),
                       icon: const Icon(Icons.content_paste),
                       onPressed: _paste),
                 ),
@@ -283,11 +283,11 @@ class _DownloaderScreenState extends State<DownloaderScreen> {
               const SizedBox(height: 12),
               DropdownButtonFormField<String?>(
                 initialValue: _target,
-                decoration: const InputDecoration(labelText: 'Opslaan in'),
+                decoration: InputDecoration(labelText: tr('Opslaan in')),
                 items: [
-                  const DropdownMenuItem(
+                  DropdownMenuItem(
                       value: null,
-                      child: Text('Downloads (niet versleuteld)')),
+                      child: Text(tr('Downloads (niet versleuteld)'))),
                   for (final v in vaults)
                     DropdownMenuItem(
                         value: v,
@@ -295,32 +295,28 @@ class _DownloaderScreenState extends State<DownloaderScreen> {
                           const Icon(Icons.lock, size: 16),
                           const SizedBox(width: 6),
                           Flexible(
-                              child: Text('Kluis "${p.basename(v)}"',
+                              child: Text(tr('Kluis "{0}"', [p.basename(v)]),
                                   overflow: TextOverflow.ellipsis)),
                         ])),
                 ],
                 onChanged: _setTarget,
               ),
               if (_target != null)
-                const Padding(
+                Padding(
                   padding: EdgeInsets.only(top: 6),
                   child: Text(
-                      'Wordt tijdens het downloaden versleuteld; er komt geen '
-                      'onversleutelde kopie op je telefoon.',
+                      tr('Wordt tijdens het downloaden versleuteld; er komt geen onversleutelde kopie op je telefoon.'),
                       style: TextStyle(fontSize: 12)),
                 ),
               const SizedBox(height: 16),
               FilledButton.icon(
                 onPressed: _start,
                 icon: const Icon(Icons.download),
-                label: const Text('Downloaden'),
+                label: Text(tr('Downloaden')),
               ),
               const SizedBox(height: 8),
-              const Text(
-                'Tip: tik in Instagram (of een andere app) op Delen → '
-                'Bestandskluis, dan begint de download meteen. Werkt met '
-                'openbare berichten en directe links naar foto\'s en video\'s. '
-                'Download alleen wat je mag bewaren.',
+              Text(
+                tr('Tip: tik in Instagram (of een andere app) op Delen → Bestandskluis, dan begint de download meteen. Werkt met openbare berichten en directe links naar foto\'s en video\'s. Download alleen wat je mag bewaren.'),
                 style: TextStyle(fontSize: 12),
               ),
               if (_jobs.isNotEmpty) ...[
@@ -352,7 +348,7 @@ class _DownloaderScreenState extends State<DownloaderScreen> {
                                 visualDensity: VisualDensity.compact),
                             onPressed: () => _showTrace(j),
                             icon: const Icon(Icons.bug_report_outlined, size: 18),
-                            label: const Text('Details'),
+                            label: Text(tr('Details')),
                           ),
                         if (!j.done)
                           Padding(
@@ -367,15 +363,13 @@ class _DownloaderScreenState extends State<DownloaderScreen> {
               TextButton.icon(
                 onPressed: () async {
                   final ok = await confirmDialog(context,
-                      title: 'Geschiedenis wissen',
-                      message: 'Daarna worden eerdere downloads niet meer als '
-                          'dubbel herkend. (De geschiedenis bevat alleen '
-                          'vingerafdrukken (hashes), geen links of namen.)',
-                      confirm: 'Wissen');
+                      title: tr('Geschiedenis wissen'),
+                      message: tr('Daarna worden eerdere downloads niet meer als dubbel herkend. (De geschiedenis bevat alleen vingerafdrukken (hashes), geen links of namen.)'),
+                      confirm: tr('Wissen'));
                   if (ok) await Downloader.clearHistory();
                 },
                 icon: const Icon(Icons.history),
-                label: const Text('Downloadgeschiedenis wissen'),
+                label: Text(tr('Downloadgeschiedenis wissen')),
               ),
             ]),
     );
@@ -414,14 +408,14 @@ class _PickMediaScreenState extends State<_PickMediaScreen> {
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
-        title: Text('${_picked.length} van ${widget.links.length} gekozen'),
+        title: Text(tr('{0} van {1} gekozen', [_picked.length, widget.links.length])),
         actions: [
           TextButton(
             onPressed: () => setState(() => all
                 ? _picked.clear()
                 : _picked.addAll(
                     List.generate(widget.links.length, (i) => i))),
-            child: Text(all ? 'Niets' : 'Alles'),
+            child: Text(all ? tr('Niets') : tr('Alles')),
           ),
         ],
       ),
@@ -482,7 +476,7 @@ class _PickMediaScreenState extends State<_PickMediaScreen> {
                         if (_picked.contains(i)) widget.links[i]
                     ]),
             icon: const Icon(Icons.download),
-            label: Text('Downloaden (${_picked.length})'),
+            label: Text(tr('Downloaden ({0})', [_picked.length])),
           ),
         ),
       ),

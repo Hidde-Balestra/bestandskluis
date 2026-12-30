@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
 import 'vault_crypto.dart';
+import '../l10n/tr.dart';
 
 /// Wat de FTP-server en andere diensten van de kluizen moeten weten.
 abstract class VaultAccess {
@@ -138,14 +139,14 @@ class VaultManager extends ChangeNotifier implements VaultAccess {
       VaultProgress? onProgress}) async {
     dir = _norm(dir);
     if (password.isEmpty) {
-      throw ArgumentError('Wachtwoord mag niet leeg zijn');
+      throw ArgumentError(tr('Wachtwoord mag niet leeg zijn'));
     }
     if (vaultRootFor(dir) != null) {
-      throw StateError('Deze map ligt al in een kluis');
+      throw StateError(tr('Deze map ligt al in een kluis'));
     }
     await for (final e in Directory(dir).list(recursive: true, followLinks: false)) {
       if (e is File && p.basename(e.path) == markerName) {
-        throw StateError('Er staat al een kluis in een submap');
+        throw StateError(tr('Er staat al een kluis in een submap'));
       }
     }
     final master = VaultCrypto.randomBytes(32);
@@ -220,9 +221,9 @@ class VaultManager extends ChangeNotifier implements VaultAccess {
   Future<void> changePassword(String root, String newPassword) async {
     root = _norm(root);
     final key = keyFor(root);
-    if (key == null) throw StateError('Kluis is vergrendeld');
+    if (key == null) throw StateError(tr('Kluis is vergrendeld'));
     if (newPassword.isEmpty) {
-      throw ArgumentError('Wachtwoord mag niet leeg zijn');
+      throw ArgumentError(tr('Wachtwoord mag niet leeg zijn'));
     }
     final m = await _readMarker(root);
     final salt = VaultCrypto.randomBytes(16);
@@ -245,7 +246,7 @@ class VaultManager extends ChangeNotifier implements VaultAccess {
   Future<String> createRecoveryCode(String root) async {
     root = _norm(root);
     final key = keyFor(root);
-    if (key == null) throw StateError('Kluis is vergrendeld');
+    if (key == null) throw StateError(tr('Kluis is vergrendeld'));
     final rnd = VaultCrypto.randomBytes(24);
     final raw = String.fromCharCodes(
         rnd.map((b) => _codeAlphabet.codeUnitAt(b % _codeAlphabet.length)));
@@ -309,7 +310,7 @@ class VaultManager extends ChangeNotifier implements VaultAccess {
   Future<int> encryptPlainFiles(String root, {VaultProgress? onProgress}) async {
     root = _norm(root);
     final key = keyFor(root);
-    if (key == null) throw StateError('Kluis is vergrendeld');
+    if (key == null) throw StateError(tr('Kluis is vergrendeld'));
     final files = await plainFiles(root);
     for (var i = 0; i < files.length; i++) {
       final f = files[i];
@@ -354,7 +355,7 @@ class VaultManager extends ChangeNotifier implements VaultAccess {
   Future<void> removeVault(String root, {VaultProgress? onProgress}) async {
     root = _norm(root);
     final key = keyFor(root);
-    if (key == null) throw StateError('Kluis is vergrendeld');
+    if (key == null) throw StateError(tr('Kluis is vergrendeld'));
     final files = await _files(root, VaultCrypto.isEncryptedName);
     for (var i = 0; i < files.length; i++) {
       final f = files[i];

@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'ftp_format.dart';
 import 'ftp_tls.dart';
+import '../l10n/tr.dart';
 
 class FtpReply {
   FtpReply(this.code, this.lines);
@@ -28,8 +29,7 @@ class FtpException implements Exception {
 /// Het certificaat van de server is anders dan het onthouden certificaat.
 class FtpCertificateException extends FtpException {
   FtpCertificateException(this.expected, this.actual)
-      : super('Het certificaat van de server is gewijzigd. Dit kan betekenen '
-            'dat iemand meeluistert. Verwacht $expected, ontvangen $actual.');
+      : super(tr('Het certificaat van de server is gewijzigd. Dit kan betekenen dat iemand meeluistert. Verwacht {0}, ontvangen {1}.', [expected, actual]));
   final String expected;
   final String actual;
 }
@@ -74,11 +74,11 @@ class FtpClient {
     final c = FtpClient._(host, socket, _reader(socket));
     try {
       final greet = await c._read().timeout(timeout);
-      if (greet.code != 220) throw FtpException('Onverwachte begroeting', greet);
+      if (greet.code != 220) throw FtpException(tr('Onverwachte begroeting'), greet);
       if (tls) {
         final a = await c._send('AUTH TLS');
         if (a.code != 234) {
-          throw FtpException('Deze server ondersteunt geen FTPS', a);
+          throw FtpException(tr('Deze server ondersteunt geen FTPS'), a);
         }
         final s = await SecureSocket.secure(c._socket,
                 host: host, onBadCertificate: (_) => true)
@@ -95,12 +95,12 @@ class FtpClient {
       }
       var r = await c._send('USER $user');
       if (r.code == 331) r = await c._send('PASS $password');
-      if (r.code != 230) throw FtpException('Inloggen mislukt', r);
+      if (r.code != 230) throw FtpException(tr('Inloggen mislukt'), r);
       if (tls) {
         await c._send('PBSZ 0');
         final p = await c._send('PROT P');
         if (p.code != 200) {
-          throw FtpException('Versleutelde gegevensverbinding geweigerd', p);
+          throw FtpException(tr('Versleutelde gegevensverbinding geweigerd'), p);
         }
       }
       await c._send('OPTS UTF8 ON');
@@ -133,14 +133,14 @@ class FtpClient {
 
   Future<FtpReply> _read() async {
     final lines = <String>[];
-    if (!await _lines.moveNext()) throw FtpException('Verbinding gesloten');
+    if (!await _lines.moveNext()) throw FtpException(tr('Verbinding gesloten'));
     var line = _lines.current;
     lines.add(line);
     final code = int.tryParse(line.length >= 3 ? line.substring(0, 3) : '');
-    if (code == null) throw FtpException('Ongeldig antwoord: $line');
+    if (code == null) throw FtpException(tr('Ongeldig antwoord: {0}', [line]));
     if (line.length > 3 && line[3] == '-') {
       while (true) {
-        if (!await _lines.moveNext()) throw FtpException('Verbinding gesloten');
+        if (!await _lines.moveNext()) throw FtpException(tr('Verbinding gesloten'));
         line = _lines.current;
         lines.add(line);
         if (line.startsWith('$code ')) break;
@@ -178,7 +178,7 @@ class FtpClient {
       r = await _send('PASV');
       final m = RegExp(r'(\d+),(\d+),(\d+),(\d+),(\d+),(\d+)').firstMatch(r.message);
       if (r.code != 227 || m == null) {
-        throw FtpException('Passieve modus mislukt', r);
+        throw FtpException(tr('Passieve modus mislukt'), r);
       }
       port = int.parse(m.group(5)!) * 256 + int.parse(m.group(6)!);
     }
@@ -188,27 +188,27 @@ class FtpClient {
   }
 
   Future<String> pwd() => _locked(() async {
-        final r = await _expect('PWD', 'PWD mislukt');
+        final r = await _expect('PWD', tr('PWD mislukt'));
         final m = RegExp(r'"((?:[^"]|"")*)"').firstMatch(r.message);
         return m == null ? '/' : m.group(1)!.replaceAll('""', '"');
       });
 
   Future<void> cd(String path) =>
-      _locked(() => _expect('CWD $path', 'Map openen mislukt'));
+      _locked(() => _expect('CWD $path', tr('Map openen mislukt')));
 
   Future<void> mkdir(String path) =>
-      _locked(() => _expect('MKD $path', 'Map maken mislukt'));
+      _locked(() => _expect('MKD $path', tr('Map maken mislukt')));
 
   Future<void> rmdir(String path) =>
-      _locked(() => _expect('RMD $path', 'Map verwijderen mislukt'));
+      _locked(() => _expect('RMD $path', tr('Map verwijderen mislukt')));
 
   Future<void> delete(String path) =>
-      _locked(() => _expect('DELE $path', 'Verwijderen mislukt'));
+      _locked(() => _expect('DELE $path', tr('Verwijderen mislukt')));
 
   Future<void> rename(String from, String to) => _locked(() async {
         final r = await _send('RNFR $from');
-        if (r.code != 350) throw FtpException('Hernoemen mislukt', r);
-        await _expect('RNTO $to', 'Hernoemen mislukt');
+        if (r.code != 350) throw FtpException(tr('Hernoemen mislukt'), r);
+        await _expect('RNTO $to', tr('Hernoemen mislukt'));
       });
 
   Future<int?> size(String path) => _locked(() async {
@@ -224,13 +224,13 @@ class FtpClient {
           if (r.code != 150 && r.code != 125) {
             raw.destroy();
             if (r.code == 500 || r.code == 502) return null;
-            throw FtpException('Map lezen mislukt', r);
+            throw FtpException(tr('Map lezen mislukt'), r);
           }
           final data = await _protect(raw);
           final bytes = await data.fold<List<int>>([], (a, b) => a..addAll(b));
           data.destroy();
           final done = await _read();
-          if (!done.ok) throw FtpException('Map lezen mislukt', done);
+          if (!done.ok) throw FtpException(tr('Map lezen mislukt'), done);
           return utf8.decode(bytes, allowMalformed: true);
         }
 
@@ -261,7 +261,7 @@ class FtpClient {
         final r = await _send('RETR $remote');
         if (r.code != 150 && r.code != 125) {
           raw.destroy();
-          throw FtpException('Downloaden mislukt', r);
+          throw FtpException(tr('Downloaden mislukt'), r);
         }
         final data = await _protect(raw);
         final part = File('${local.path}.part');
@@ -284,7 +284,7 @@ class FtpClient {
         final end = await _read();
         if (!end.ok) {
           await part.delete();
-          throw FtpException('Downloaden mislukt', end);
+          throw FtpException(tr('Downloaden mislukt'), end);
         }
         if (await local.exists()) await local.delete();
         await part.rename(local.path);
@@ -297,7 +297,7 @@ class FtpClient {
         final r = await _send('STOR $remote');
         if (r.code != 150 && r.code != 125) {
           raw.destroy();
-          throw FtpException('Uploaden mislukt', r);
+          throw FtpException(tr('Uploaden mislukt'), r);
         }
         final data = await _protect(raw);
         var done = 0;
@@ -313,7 +313,7 @@ class FtpClient {
           data.destroy();
         }
         final end = await _read();
-        if (!end.ok) throw FtpException('Uploaden mislukt', end);
+        if (!end.ok) throw FtpException(tr('Uploaden mislukt'), end);
       });
 
   Future<void> quit() async {

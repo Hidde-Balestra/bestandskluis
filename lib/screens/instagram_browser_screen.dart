@@ -5,6 +5,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import '../services/downloader.dart';
 import '../widgets/dialogs.dart';
+import '../l10n/tr.dart';
 
 /// Instagram in een venster in de app. Je logt zelf in op de pagina van
 /// Instagram (de app ziet je wachtwoord niet); daarna haalt de app de
@@ -78,7 +79,7 @@ class _InstagramBrowserScreenState extends State<InstagramBrowserScreen> {
       if (mounted && _busy && !_done) {
         setState(() {
           _busy = false;
-          _note = 'Geen antwoord. Tik op Ophalen om het opnieuw te proberen.';
+          _note = tr('Geen antwoord. Tik op Ophalen om het opnieuw te proberen.');
         });
       }
     });
@@ -104,7 +105,7 @@ class _InstagramBrowserScreenState extends State<InstagramBrowserScreen> {
             found = Downloader.parseInstagramJson(jsonDecode(text));
           } catch (_) {}
         } else if (m['status'] == 401 || m['status'] == 403) {
-          setState(() => _note = 'Log in bij Instagram en tik daarna op Ophalen.');
+          setState(() => _note = tr('Log in bij Instagram en tik daarna op Ophalen.'));
         }
       case 'html':
         found = Downloader.parseInstagramScripts(text, widget.code);
@@ -112,8 +113,7 @@ class _InstagramBrowserScreenState extends State<InstagramBrowserScreen> {
         if (found.isEmpty && _gotApi) {
           setState(() {
             _busy = false;
-            _note ??= 'Nog niets gevonden. Log in (als dat nog niet is gebeurd) '
-                'en tik op Ophalen.';
+            _note ??= tr('Nog niets gevonden. Log in (als dat nog niet is gebeurd) en tik op Ophalen.');
           });
         }
       default:
@@ -127,9 +127,9 @@ class _InstagramBrowserScreenState extends State<InstagramBrowserScreen> {
 
   Future<void> _logout() async {
     final ok = await confirmDialog(context,
-        title: 'Uitloggen bij Instagram',
-        message: 'De Instagram-sessie in Bestandskluis wordt gewist.',
-        confirm: 'Uitloggen');
+        title: tr('Uitloggen bij Instagram'),
+        message: tr('De Instagram-sessie in Bestandskluis wordt gewist.'),
+        confirm: tr('Uitloggen'));
     if (!ok) return;
     await WebViewCookieManager().clearCookies();
     await _web.clearCache();
@@ -144,8 +144,8 @@ class _InstagramBrowserScreenState extends State<InstagramBrowserScreen> {
         actions: [
           PopupMenuButton<String>(
             onSelected: (_) => _logout(),
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'uit', child: Text('Uitloggen bij Instagram')),
+            itemBuilder: (_) => [
+              PopupMenuItem(value: 'uit', child: Text(tr('Uitloggen bij Instagram'))),
             ],
           ),
         ],
@@ -160,11 +160,8 @@ class _InstagramBrowserScreenState extends State<InstagramBrowserScreen> {
           leading: Icon(_login ? Icons.login : Icons.info_outline),
           content: Text(_note ??
               (_login
-                  ? 'Log in bij Instagram. Je logt in op de pagina van Instagram '
-                      'zelf; Bestandskluis ziet je wachtwoord niet. Daarna gaat '
-                      'het automatisch verder.'
-                  : 'Zodra het bericht geladen is, worden de foto\'s en video\'s '
-                      'opgehaald.')),
+                  ? tr('Log in bij Instagram. Je logt in op de pagina van Instagram zelf; Bestandskluis ziet je wachtwoord niet. Daarna gaat het automatisch verder.')
+                  : tr('Zodra het bericht geladen is, worden de foto\'s en video\'s opgehaald.'))),
           actions: [
             FilledButton.icon(
               onPressed: _busy
@@ -184,7 +181,7 @@ class _InstagramBrowserScreenState extends State<InstagramBrowserScreen> {
                       height: 16,
                       child: CircularProgressIndicator(strokeWidth: 2))
                   : const Icon(Icons.download),
-              label: const Text('Ophalen'),
+              label: Text(tr('Ophalen')),
             ),
           ],
         ),

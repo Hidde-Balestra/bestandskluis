@@ -10,6 +10,7 @@ import '../util/format.dart';
 import '../widgets/app_logo.dart';
 import '../widgets/dialogs.dart';
 import '../widgets/vault_unlock.dart';
+import '../l10n/tr.dart';
 
 /// Bestanden die vanuit een andere app naar Bestandskluis zijn gedeeld:
 /// kies een kluis om ze versleuteld in op te slaan.
@@ -45,7 +46,7 @@ class _ShareTargetScreenState extends State<ShareTargetScreen> {
     final key = services.vaults.keyFor(root);
     if (key == null || !mounted) return;
     final files = _files;
-    final ok = await runWithProgress(context, 'Versleutelen…', (update) async {
+    final ok = await runWithProgress(context, tr('Versleutelen…'), (update) async {
       for (var i = 0; i < files.length; i++) {
         update('${i + 1} / ${files.length}\n${p.basename(files[i].path)}');
         await VaultManager.encryptInto(files[i], root, key, deleteSource: true);
@@ -55,7 +56,7 @@ class _ShareTargetScreenState extends State<ShareTargetScreen> {
     if (ok == true && mounted) {
       _done = true;
       Navigator.pop(context,
-          '${files.length} bestand(en) versleuteld opgeslagen in "${p.basename(root)}"');
+          tr('{0} bestand(en) versleuteld opgeslagen in "{1}"', [files.length, p.basename(root)]));
     }
   }
 
@@ -68,7 +69,7 @@ class _ShareTargetScreenState extends State<ShareTargetScreen> {
     }
     if (mounted) {
       _done = true;
-      Navigator.pop(context, 'Opgeslagen in ${dir.path} (niet versleuteld)');
+      Navigator.pop(context, tr('Opgeslagen in {0} (niet versleuteld)', [dir.path]));
     }
   }
 
@@ -81,7 +82,7 @@ class _ShareTargetScreenState extends State<ShareTargetScreen> {
           .where((v) => !services.known.paths.any((k) => p.equals(k, v))),
     ];
     return Scaffold(
-      appBar: AppBar(title: const Text('Opslaan in kluis')),
+      appBar: AppBar(title: Text(tr('Opslaan in kluis'))),
       body: ListView(children: [
         Padding(
           padding: const EdgeInsets.all(16),
@@ -105,13 +106,13 @@ class _ShareTargetScreenState extends State<ShareTargetScreen> {
             trailing: Text(formatSize(f.lengthSync())),
           ),
         if (files.length > 5)
-          ListTile(dense: true, title: Text('en nog ${files.length - 5}…')),
+          ListTile(dense: true, title: Text(tr('en nog {0}…', [files.length - 5]))),
         const Divider(),
-        const ListTile(dense: true, title: Text('Kies een kluis')),
+        ListTile(dense: true, title: Text(tr('Kies een kluis'))),
         if (vaults.isEmpty)
-          const Padding(
+          Padding(
             padding: EdgeInsets.symmetric(horizontal: 16),
-            child: Text('Je hebt nog geen kluizen. Maak er eerst een in de app.'),
+            child: Text(tr('Je hebt nog geen kluizen. Maak er eerst een in de app.')),
           ),
         for (final v in vaults)
           ListTile(
@@ -125,7 +126,7 @@ class _ShareTargetScreenState extends State<ShareTargetScreen> {
         const Divider(),
         ListTile(
           leading: const Icon(Icons.download),
-          title: const Text('Onversleuteld in Downloads opslaan'),
+          title: Text(tr('Onversleuteld in Downloads opslaan')),
           onTap: _done ? null : _saveToDownloads,
         ),
       ]),

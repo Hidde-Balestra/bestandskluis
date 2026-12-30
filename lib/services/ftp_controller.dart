@@ -15,6 +15,7 @@ import '../ftp/ftp_client.dart';
 import '../ftp/ftp_server.dart';
 import '../ftp/ftp_tls.dart';
 import 'system_bridge.dart';
+import '../l10n/tr.dart';
 
 /// Een eerder gebruikte (of voor back-ups ingestelde) FTP-verbinding.
 class SavedConnection {
@@ -288,11 +289,11 @@ class FtpController extends ChangeNotifier {
         await Permission.notification.request().catchError((_) => PermissionStatus.denied);
         final addrs = await localAddresses();
         await SystemBridge.startServerService(addrs.isEmpty
-            ? 'Actief op poort ${server.port}'
-            : 'Bereikbaar op ${addrs.first}:${server.port}');
+            ? tr('Actief op poort {0}', [server.port])
+            : tr('Bereikbaar op {0}:{1}', [addrs.first, server.port]));
       }
     } on SocketException catch (e) {
-      error = 'Poort ${config.port} is niet beschikbaar (${e.osError?.message ?? e.message})';
+      error = tr('Poort {0} is niet beschikbaar ({1})', [config.port, e.osError?.message ?? e.message]);
       await _sub?.cancel();
     } catch (e) {
       error = '$e';

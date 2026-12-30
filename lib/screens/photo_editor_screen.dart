@@ -10,6 +10,7 @@ import '../app_services.dart';
 import '../services/memory_files.dart';
 import '../services/metadata_strip.dart';
 import '../widgets/dialogs.dart';
+import '../l10n/tr.dart';
 
 /// Bewerking: kwartslagen draaien en daarna bijsnijden (fracties 0–1 van
 /// het gedraaide beeld).
@@ -21,7 +22,7 @@ class PhotoEdit {
     final l = crop.left, t = crop.top, w = crop.width, h = crop.height;
     return Isolate.run(() {
       var image = img.decodeImage(bytes);
-      if (image == null) throw StateError('Deze foto kan niet worden bewerkt');
+      if (image == null) throw StateError(tr('Deze foto kan niet worden bewerkt'));
       image = img.bakeOrientation(image);
       final turns = quarterTurns % 4;
       if (turns != 0) image = img.copyRotate(image, angle: 90 * turns);
@@ -105,7 +106,7 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
   Future<void> _save() async {
     final bytes = _bytes;
     if (bytes == null) return;
-    final ok = await runWithProgress(context, 'Opslaan…', (_) async {
+    final ok = await runWithProgress(context, tr('Opslaan…'), (_) async {
       final out = await PhotoEdit.apply(bytes, _turns, _crop, png: _png);
       await MemoryFiles.writeBytes(
           widget.file, out, services.ops.keyForFile(widget.file));
@@ -122,11 +123,11 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
       appBar: AppBar(
         backgroundColor: Colors.black,
         foregroundColor: Colors.white,
-        title: const Text('Bewerken'),
+        title: Text(tr('Bewerken')),
         actions: [
           TextButton(
             onPressed: _changed ? _save : null,
-            child: const Text('Opslaan'),
+            child: Text(tr('Opslaan')),
           ),
         ],
       ),
@@ -146,9 +147,9 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                       children: [
-                        _tool(Icons.rotate_left, 'Linksom', () => _rotate(3)),
-                        _tool(Icons.rotate_right, 'Rechtsom', () => _rotate(1)),
-                        _tool(Icons.crop_free, 'Herstel', () => setState(() {
+                        _tool(Icons.rotate_left, tr('Linksom'), () => _rotate(3)),
+                        _tool(Icons.rotate_right, tr('Rechtsom'), () => _rotate(1)),
+                        _tool(Icons.crop_free, tr('Herstel'), () => setState(() {
                               _turns = 0;
                               _crop = const Rect.fromLTWH(0, 0, 1, 1);
                             })),

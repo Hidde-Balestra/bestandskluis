@@ -2,6 +2,8 @@
 
 # Bestandskluis
 
+**Language / Taal:** the app is in English by default; Dutch can be chosen under *Settings → Language*.
+
 Android-app (Flutter) die een bestandsbeheerder, foto- en videogalerij, FTP(S)-server en versleutelde mappen combineert.
 
 [![CI](https://github.com/Hidde-Balestra/bestandskluis/actions/workflows/ci.yml/badge.svg)](https://github.com/Hidde-Balestra/bestandskluis/actions/workflows/ci.yml)
@@ -41,6 +43,10 @@ Android-app (Flutter) die een bestandsbeheerder, foto- en videogalerij, FTP(S)-s
 - **Nieuwe kluis**: op het startscherm of in elke map via de **+**-knop
 - Bestaande map versleutelen: **Map versleutelen** in het menu van de map, of **+ → Deze map versleutelen**
 - **Bestandsnamen versleutelen** (keuze bij het maken van de kluis): zonder wachtwoord is niet te zien hoe bestanden heten (`a8f3…kx2.bkx`). Mapnamen blijven leesbaar.
+- **Mapnamen versleutelen** (keuze bij een nieuwe kluis): ook mapnamen zijn zonder wachtwoord onleesbaar
+- **Pincode** per kluis (na 5 fouten uitgeschakeld) en **twee stappen** (vingerafdruk/telefoonslot én pincode/wachtwoord)
+- **Ontgrendellogboek** per kluis (geslaagd en mislukt, met methode)
+- **Na meer dan 15 foute pogingen** (instelbaar): niets, paniek (alles op slot, sporen en vingerafdruksleutels wissen, app sluit) of de kluis vernietigen
 - **Wachtwoord wijzigen** zonder alle bestanden opnieuw te versleutelen
 - **Herstelcode**: een code van 24 tekens om de kluis te openen als je het wachtwoord vergeet (daarna stel je een nieuw wachtwoord in)
 - **Mijn kluizen** op het startscherm: alle kluizen, ook vergrendelde
@@ -48,6 +54,9 @@ Android-app (Flutter) die een bestandsbeheerder, foto- en videogalerij, FTP(S)-s
 - **Schermbeveiliging**: zolang een kluis open is geen schermafbeeldingen en verborgen inhoud in "recente apps"
 - **Vergrendelen als het scherm uitgaat** of als je de telefoon **met het scherm naar beneden** legt (instelbaar)
 - **Widget** op het startscherm: *Vergrendelen* (alles op slot) en *Kluis openen* (laatst gebruikte kluis, met vingerafdruk)
+- **Veilig delen met wachtwoord, zonder server**: één HTML-bestand dat de ontvanger in elke browser opent; ontsleutelen gebeurt lokaal (Web Crypto, AES-256-GCM + PBKDF2)
+- **Locatiescan**: foto's met een GPS-locatie vinden en alleen de locatie eruit halen (zonder de foto opnieuw op te slaan)
+- **Downloads verbergen voor de galerij** en **privé-toetsenbordmodus**
 - **Locatie en EXIF verwijderen bij delen** (standaard aan): JPEG zonder opnieuw te comprimeren, PNG-tekstblokken weg
 - Automatisch vergrendelen na 1, 5 (standaard), 15 of 30 minuten op de achtergrond, of nooit
 - **Indringersfoto** (optioneel): na 3 verkeerde wachtwoorden maakt de voorcamera ongemerkt een foto, versleuteld bewaard. Bekijken kan alleen na vingerafdruk of schermvergrendeling.

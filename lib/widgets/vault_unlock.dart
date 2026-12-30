@@ -12,6 +12,7 @@ import '../services/thumbnails.dart';
 import '../services/vault_security.dart';
 import 'dialogs.dart';
 import 'vault_dialogs.dart';
+import '../l10n/tr.dart';
 
 /// Ontgrendelt de kluis [root].
 ///
@@ -28,11 +29,11 @@ Future<bool> unlockVault(BuildContext context, String root) async {
   if (await sec.twoStep(root)) {
     if (!context.mounted) return false;
     final ok = await bio.authenticate(
-        'Stap 1 van 2: bevestig dat jij het bent ("$name")',
+        tr('Stap 1 van 2: bevestig dat jij het bent ("{0}")', [name]),
         biometricOnly: false);
     if (!ok) return false;
   } else if (services.settings.biometric && bio.isEnrolled(root)) {
-    final r = await bio.unlockKey(root, 'Ontgrendel kluis "$name"');
+    final r = await bio.unlockKey(root, tr('Ontgrendel kluis "{0}"', [name]));
     final key = r.key;
     if (key != null) {
       if (await services.vaults.unlockWithKey(root, key)) {
@@ -46,7 +47,7 @@ Future<bool> unlockVault(BuildContext context, String root) async {
       resaveBiometric = true;
       if (context.mounted) {
         showMessage(context,
-            'Je vingerafdrukken zijn gewijzigd. Voer één keer het wachtwoord in.');
+            tr('Je vingerafdrukken zijn gewijzigd. Voer één keer het wachtwoord in.'));
       }
     }
     if (!context.mounted) return false;
@@ -57,7 +58,7 @@ Future<bool> unlockVault(BuildContext context, String root) async {
   while (true) {
     if (!context.mounted) return false;
     if (usePin) {
-      final pin = await askPin(context, title: 'Pincode', message: name);
+      final pin = await askPin(context, title: tr('Pincode'), message: name);
       if (!context.mounted) return false;
       if (pin == null) return false;
       if (pin == askPinUsePassword) {
@@ -70,7 +71,7 @@ Future<bool> unlockVault(BuildContext context, String root) async {
       } on PinDisabled {
         if (context.mounted) {
           showMessage(context,
-              'Te vaak een foute pincode. Gebruik je wachtwoord; je kunt daarna een nieuwe pincode instellen.');
+              tr('Te vaak een foute pincode. Gebruik je wachtwoord; je kunt daarna een nieuwe pincode instellen.'));
         }
         usePin = false;
         await registerFailedAttempt(root, method: 'pincode');
@@ -84,25 +85,25 @@ Future<bool> unlockVault(BuildContext context, String root) async {
       }
       if (!context.mounted) return false;
       await registerFailedAttempt(root, method: 'pincode');
-      if (context.mounted) showMessage(context, 'Onjuiste pincode');
+      if (context.mounted) showMessage(context, tr('Onjuiste pincode'));
       if (!services.vaults.isVaultRoot(root)) return false; // vernietigd
       continue;
     }
 
     final pw = await askPassword(context,
-        title: 'Kluis ontgrendelen', message: name);
+        title: tr('Kluis ontgrendelen'), message: name);
     if (pw == null || !context.mounted) return false;
     final ok = await runWithProgress(
-        context, 'Ontgrendelen…', (_) => services.vaults.unlock(root, pw));
+        context, tr('Ontgrendelen…'), (_) => services.vaults.unlock(root, pw));
     if (!context.mounted) return ok == true;
     if (ok != true) {
       if (ok == false) {
         await registerFailedAttempt(root);
         if (context.mounted && services.vaults.isVaultRoot(root)) {
           ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: const Text('Onjuist wachtwoord'),
+            content: Text(tr('Onjuist wachtwoord')),
             action: SnackBarAction(
-                label: 'Herstelcode',
+                label: tr('Herstelcode'),
                 onPressed: () => recoverVault(context, root)),
           ));
         }
@@ -125,7 +126,7 @@ Future<void> _succeeded(BuildContext context, String root) async {
   if (!context.mounted) return;
   if (total > 0) {
     showMessage(context,
-        '$total mislukte ontgrendelpoging(en). Bekijk ze bij Instellingen → Mislukte pogingen.');
+        tr('{0} mislukte ontgrendelpoging(en). Bekijk ze bij Instellingen → Mislukte pogingen.', [total]));
   }
 }
 
@@ -197,9 +198,9 @@ Future<void> forgetBiometric(String root) => services.biometric.removeKey(root);
 
 /// Beschrijving van hoe een kluis met de vingerafdruk werkt.
 String biometricModeLabel(BiometricMode? mode) => switch (mode) {
-      BiometricMode.hardware => 'Sleutel gebonden aan je vingerafdruk',
+      BiometricMode.hardware => tr('Sleutel gebonden aan je vingerafdruk'),
       BiometricMode.credential =>
-        'Sleutel gebonden aan de schermvergrendeling van je telefoon',
-      BiometricMode.app => 'Ontgrendeling gecontroleerd door de app',
-      null => 'Nog niet ingesteld',
+        tr('Sleutel gebonden aan de schermvergrendeling van je telefoon'),
+      BiometricMode.app => tr('Ontgrendeling gecontroleerd door de app'),
+      null => tr('Nog niet ingesteld'),
     };

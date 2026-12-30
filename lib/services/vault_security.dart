@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../crypto/vault_crypto.dart';
+import '../l10n/tr.dart';
 
 /// Een regel in het ontgrendellogboek.
 class UnlockEvent {
@@ -123,7 +124,7 @@ class VaultSecurity extends ChangeNotifier {
   /// foute pincodes wordt de pincode gewist.
   Future<void> setPin(String root, String pin, SecretKey vaultKey) async {
     if (!RegExp(r'^\d{4,12}$').hasMatch(pin)) {
-      throw ArgumentError('Use 4 to 12 digits');
+      throw ArgumentError(tr('Gebruik 4 tot 12 cijfers'));
     }
     final salt = VaultCrypto.randomBytes(16);
     final kek = await VaultCrypto.deriveKey(pin, salt, pinIterations);

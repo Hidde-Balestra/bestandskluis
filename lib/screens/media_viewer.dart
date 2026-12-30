@@ -10,6 +10,7 @@ import '../app_services.dart';
 import '../services/media_server.dart';
 
 import '../widgets/dialogs.dart';
+import '../l10n/tr.dart';
 
 /// Eén foto of video in de viewer. [load] levert een leesbaar bestand
 /// (eventueel een tijdelijk ontsleutelde kopie).
@@ -107,12 +108,12 @@ class _MediaViewerState extends State<MediaViewer> {
     final v = await showDialog<int>(
       context: context,
       builder: (ctx) => SimpleDialog(
-        title: const Text('Diavoorstelling'),
+        title: Text(tr('Diavoorstelling')),
         children: [
           for (final s in const [2, 3, 4, 6, 10, 20])
             SimpleDialogOption(
               onPressed: () => Navigator.pop(ctx, s),
-              child: Text('$s seconden per foto',
+              child: Text(tr('{0} seconden per foto', [s]),
                   style: TextStyle(
                       fontWeight: s == services.settings.slideSeconds
                           ? FontWeight.bold
@@ -136,9 +137,9 @@ class _MediaViewerState extends State<MediaViewer> {
 
   Future<void> _delete(MediaItem item) async {
     final ok = await confirmDialog(context,
-        title: 'Verwijderen',
-        message: '"${item.name}" verwijderen?',
-        confirm: 'Verwijderen',
+        title: tr('Verwijderen'),
+        message: tr('"{0}" verwijderen?', [item.name]),
+        confirm: tr('Verwijderen'),
         destructive: true);
     if (!ok || !mounted) return;
     try {
@@ -191,7 +192,7 @@ class _MediaViewerState extends State<MediaViewer> {
               actions: [
                 if (item.share != null)
                   IconButton(
-                    tooltip: 'Delen',
+                    tooltip: tr('Delen'),
                     icon: const Icon(Icons.share),
                     onPressed: () async {
                       try {
@@ -203,7 +204,7 @@ class _MediaViewerState extends State<MediaViewer> {
                   ),
                 if (item.toggleFavorite != null)
                   IconButton(
-                    tooltip: 'Favoriet',
+                    tooltip: tr('Favoriet'),
                     icon: Icon(item.isFavorite?.call() == true
                         ? Icons.star
                         : Icons.star_border),
@@ -218,7 +219,7 @@ class _MediaViewerState extends State<MediaViewer> {
                   ),
                 if (item.delete != null)
                   IconButton(
-                    tooltip: 'Verwijderen',
+                    tooltip: tr('Verwijderen'),
                     icon: const Icon(Icons.delete_outline),
                     onPressed: () => _delete(item),
                   ),
@@ -235,13 +236,13 @@ class _MediaViewerState extends State<MediaViewer> {
                   },
                   itemBuilder: (_) => [
                     if (_items.length > 1)
-                      const PopupMenuItem(
-                          value: 'dia', child: Text('Diavoorstelling')),
-                    const PopupMenuItem(
-                        value: 'interval', child: Text('Snelheid diavoorstelling')),
+                      PopupMenuItem(
+                          value: 'dia', child: Text(tr('Diavoorstelling'))),
+                    PopupMenuItem(
+                        value: 'interval', child: Text(tr('Snelheid diavoorstelling'))),
                     if (item.edit != null && !item.isVideo)
-                      const PopupMenuItem(
-                          value: 'edit', child: Text('Bewerken (draaien/bijsnijden)')),
+                      PopupMenuItem(
+                          value: 'edit', child: Text(tr('Bewerken (draaien/bijsnijden)'))),
                   ],
                 ),
               ],
@@ -460,7 +461,7 @@ class _MediaPageState extends State<_MediaPage> {
             ? _videoView(url: snap.data)
             : snap.hasError
                 ? Center(
-                    child: Text('Kan niet openen: ${snap.error}',
+                    child: Text(tr('Kan niet openen: {0}', [snap.error]),
                         style: const TextStyle(color: Colors.white70)))
                 : const Center(child: CircularProgressIndicator()),
       );
@@ -472,7 +473,7 @@ class _MediaPageState extends State<_MediaPage> {
           return Center(
               child: Padding(
             padding: const EdgeInsets.all(24),
-            child: Text('Kan niet openen: ${snap.error}',
+            child: Text(tr('Kan niet openen: {0}', [snap.error]),
                 style: const TextStyle(color: Colors.white70),
                 textAlign: TextAlign.center),
           ));
@@ -482,9 +483,9 @@ class _MediaPageState extends State<_MediaPage> {
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               const CircularProgressIndicator(),
               if (widget.item.encrypted)
-                const Padding(
+                Padding(
                   padding: EdgeInsets.only(top: 12),
-                  child: Text('Ontsleutelen…',
+                  child: Text(tr('Ontsleutelen…'),
                       style: TextStyle(color: Colors.white70)),
                 ),
             ]),
@@ -595,7 +596,7 @@ class _VideoViewState extends State<_VideoView> {
   Widget build(BuildContext context) {
     if (_error != null) {
       return Center(
-          child: Text('Video kan niet worden afgespeeld\n$_error',
+          child: Text(tr('Video kan niet worden afgespeeld\n{0}', [_error]),
               textAlign: TextAlign.center,
               style: const TextStyle(color: Colors.white70)));
     }
@@ -666,7 +667,7 @@ class _VideoViewState extends State<_VideoView> {
                   Text(_fmt(dur), style: const TextStyle(color: Colors.white)),
                   IconButton(
                     color: Colors.white,
-                    tooltip: services.settings.videoMuted ? 'Geluid aan' : 'Dempen',
+                    tooltip: services.settings.videoMuted ? tr('Geluid aan') : tr('Dempen'),
                     icon: Icon(services.settings.videoMuted
                         ? Icons.volume_off
                         : Icons.volume_up),

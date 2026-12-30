@@ -10,6 +10,7 @@ import '../services/metadata_strip.dart';
 import '../services/storage.dart';
 import '../services/system_bridge.dart';
 import '../widgets/dialogs.dart';
+import '../l10n/tr.dart';
 
 class _Hit {
   _Hit(this.file, this.lat, this.lng);
@@ -111,13 +112,12 @@ class _LocationScanScreenState extends State<LocationScanScreen> {
   Future<void> _removeSelected() async {
     final files = _hits.where((h) => _picked.contains(h.file.path)).toList();
     final ok = await confirmDialog(context,
-        title: 'Locatie verwijderen',
-        message: 'De GPS-locatie wordt uit ${files.length} foto(\'s) gehaald. '
-            'De foto\'s zelf, de datum en de cameragegevens blijven ongewijzigd.',
-        confirm: 'Verwijderen');
+        title: tr('Locatie verwijderen'),
+        message: tr('De GPS-locatie wordt uit {0} foto(\'s) gehaald. De foto\'s zelf, de datum en de cameragegevens blijven ongewijzigd.', [files.length]),
+        confirm: tr('Verwijderen'));
     if (!ok || !mounted) return;
     var done = 0, failed = 0;
-    await runWithProgress(context, 'Locatie verwijderen…', (update) async {
+    await runWithProgress(context, tr('Locatie verwijderen…'), (update) async {
       final changed = <String>[];
       for (final h in files) {
         update('${done + failed + 1} / ${files.length}');
@@ -145,8 +145,8 @@ class _LocationScanScreenState extends State<LocationScanScreen> {
     showMessage(
         context,
         failed == 0
-            ? 'Locatie verwijderd uit $done foto(\'s)'
-            : 'Locatie verwijderd uit $done foto(\'s); $failed mislukt');
+            ? tr('Locatie verwijderd uit {0} foto(\'s)', [done])
+            : tr('Locatie verwijderd uit {0} foto(\'s); {1} mislukt', [done, failed]));
     setState(() {
       _hits.removeWhere((h) => _picked.contains(h.file.path));
       _picked.clear();
@@ -158,14 +158,14 @@ class _LocationScanScreenState extends State<LocationScanScreen> {
     final all = _hits.isNotEmpty && _picked.length == _hits.length;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Locatie in foto\'s'),
+        title: Text(tr('Locatie in foto\'s')),
         actions: [
           if (_hits.isNotEmpty)
             TextButton(
                 onPressed: () => setState(() => all
                     ? _picked.clear()
                     : _picked.addAll(_hits.map((h) => h.file.path))),
-                child: Text(all ? 'Niets' : 'Alles')),
+                child: Text(all ? tr('Niets') : tr('Alles'))),
         ],
         bottom: _scanning
             ? const PreferredSize(
@@ -177,12 +177,10 @@ class _LocationScanScreenState extends State<LocationScanScreen> {
         Padding(
           padding: const EdgeInsets.all(16),
           child: Text(_scanning
-              ? '$_checked foto\'s bekeken, ${_hits.length} met locatie…'
+              ? tr('{0} foto\'s bekeken, {1} met locatie…', [_checked, _hits.length])
               : _hits.isEmpty
-                  ? 'Geen foto\'s met een locatie gevonden ($_checked bekeken).'
-                  : '${_hits.length} van de $_checked foto\'s bevatten een '
-                      'locatie. Iedereen met wie je zo\'n foto deelt, kan zien '
-                      'waar hij is gemaakt.'),
+                  ? tr('Geen foto\'s met een locatie gevonden ({0} bekeken).', [_checked])
+                  : tr('{0} van de {1} foto\'s bevatten een locatie. Iedereen met wie je zo\'n foto deelt, kan zien waar hij is gemaakt.', [_hits.length, _checked])),
         ),
         Expanded(
           child: GridView.builder(
@@ -232,7 +230,7 @@ class _LocationScanScreenState extends State<LocationScanScreen> {
                 child: FilledButton.icon(
                   onPressed: _removeSelected,
                   icon: const Icon(Icons.location_off),
-                  label: Text('Locatie verwijderen (${_picked.length})'),
+                  label: Text(tr('Locatie verwijderen ({0})', [_picked.length])),
                 ),
               ),
             ),

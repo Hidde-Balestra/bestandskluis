@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../crypto/vault_crypto.dart';
 import '../crypto/vault_manager.dart';
+import '../l10n/tr.dart';
 
 /// Een downloadbaar bestand achter een link.
 class MediaLink {
@@ -146,12 +147,11 @@ class Downloader {
     final res = await _get(url);
     if (res.statusCode == 429) {
       await res.drain<void>();
-      throw StateError('De website weigert tijdelijk (te veel verzoeken). '
-          'Probeer het later opnieuw of via een ander netwerk.');
+      throw StateError(tr('De website weigert tijdelijk (te veel verzoeken). Probeer het later opnieuw of via een ander netwerk.'));
     }
     if (res.statusCode >= 400) {
       await res.drain<void>();
-      throw HttpException('Server antwoordt ${res.statusCode}', uri: url);
+      throw HttpException(tr('Server antwoordt {0}', [res.statusCode]), uri: url);
     }
     final type = res.headers.contentType?.mimeType;
     if (_isMedia(type) || !(type ?? '').contains('html')) {
@@ -172,9 +172,8 @@ class Downloader {
     }
     if (found.isEmpty) {
       throw StateError(_isInstagramPost(url)
-          ? 'Geen foto of video gevonden. Werkt alleen met openbare berichten; '
-              'Instagram vraagt voor privéaccounts om in te loggen.'
-          : 'Geen foto of video gevonden op deze pagina');
+          ? tr('Geen foto of video gevonden. Werkt alleen met openbare berichten; Instagram vraagt voor privéaccounts om in te loggen.')
+          : tr('Geen foto of video gevonden op deze pagina'));
     }
     return found;
   }
@@ -282,29 +281,26 @@ class Downloader {
         final (status, text) = await fetch();
         if (status == 429) limited = true;
         if (status >= 400) {
-          trace.add('$name: HTTP $status');
+          trace.add(tr('{0}: HTTP {1}', [name, status]));
           continue;
         }
         List<MediaLink> found;
         try {
           found = parse(text);
         } catch (e) {
-          trace.add('$name: HTTP $status, onleesbaar (${_snippet(text)})');
+          trace.add(tr('{0}: HTTP {1}, onleesbaar ({2})', [name, status, _snippet(text)]));
           continue;
         }
         if (found.isNotEmpty) return found;
-        trace.add('$name: HTTP $status, ${text.length} tekens, geen media '
-            '[${instagramHints(text, code)}]');
+        trace.add(tr('{0}: HTTP {1}, {2} tekens, geen media [{3}]', [name, status, text.length, instagramHints(text, code)]));
       } catch (e) {
         trace.add('$name: ${_snippet('$e')}');
       }
     }
     throw DownloadFailure(
         limited
-            ? 'Instagram weigert tijdelijk (te veel verzoeken). Probeer het '
-                'later opnieuw of via een ander netwerk (wifi/mobiel).'
-            : 'Geen foto of video gevonden. Instagram gaf de berichtgegevens '
-                'niet vrij zonder inloggen.',
+            ? tr('Instagram weigert tijdelijk (te veel verzoeken). Probeer het later opnieuw of via een ander netwerk (wifi/mobiel).')
+            : tr('Geen foto of video gevonden. Instagram gaf de berichtgegevens niet vrij zonder inloggen.'),
         trace);
   }
 
@@ -318,7 +314,7 @@ class Downloader {
     var id = BigInt.zero;
     for (final ch in c.split('')) {
       final v = _codeAlphabet.indexOf(ch);
-      if (v < 0) throw ArgumentError('Ongeldige berichtcode');
+      if (v < 0) throw ArgumentError(tr('Ongeldige berichtcode'));
       id = id * BigInt.from(64) + BigInt.from(v);
     }
     return id.toString();
@@ -418,7 +414,7 @@ class Downloader {
   static String instagramHints(String html, String code) {
     int count(String s) => s.allMatches(html).length;
     return [
-      'code ${count(code)}x',
+      tr('code {0}x', [count(code)]),
       'json-blokken ${count('type="application/json"')}',
       'video_versions ${count('video_versions')}',
       'image_versions2 ${count('image_versions2')}',
@@ -656,7 +652,7 @@ class Downloader {
     final res = await _get(link.url);
     if (res.statusCode >= 400) {
       await res.drain<void>();
-      throw HttpException('Server antwoordt ${res.statusCode}', uri: link.url);
+      throw HttpException(tr('Server antwoordt {0}', [res.statusCode]), uri: link.url);
     }
     final name = _fileName(link.url, res, link.kind);
     final total = res.contentLength >= 0 ? res.contentLength : null;

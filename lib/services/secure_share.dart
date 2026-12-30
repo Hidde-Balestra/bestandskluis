@@ -4,6 +4,7 @@ import 'package:archive/archive.dart';
 import 'package:cryptography/cryptography.dart';
 
 import '../crypto/vault_crypto.dart';
+import '../l10n/tr.dart';
 
 /// Veilig delen zonder server: één zelfstandig HTML-bestand met het bestand
 /// erin, versleuteld met AES-256-GCM en een sleutel uit een wachtwoord
@@ -54,7 +55,7 @@ class SecureShare {
     String language = 'en',
   }) async {
     if (data.length > maxBytes) {
-      throw StateError('Too large to share this way (50 MB at most)');
+      throw StateError(tr('Te groot voor deze manier van delen (max. 50 MB)'));
     }
     final e = await _encrypt(data, password, iterations);
     final meta = jsonEncode({
@@ -82,7 +83,7 @@ class SecureShare {
         .firstMatch(html)
         ?.group(1);
     if (metaRaw == null || dataRaw == null) {
-      throw const FormatException('Geen Bestandskluis-bestand');
+      throw FormatException(tr('Geen Bestandskluis-bestand'));
     }
     final meta = jsonDecode(metaRaw) as Map<String, dynamic>;
     final key = await VaultCrypto.deriveKey(

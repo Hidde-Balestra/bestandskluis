@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:cryptography/cryptography.dart';
 
 import '../crypto/vault_crypto.dart';
+import '../l10n/tr.dart';
 
 /// Bestanden in het geheugen lezen en schrijven, ook versleutelde.
 ///
@@ -23,10 +24,10 @@ class MemoryFiles {
 
   static Future<Uint8List> readBytes(File f, SecretKey? key) async {
     if (await f.length() > maxBytes + 64 * 1024) {
-      throw StateError('Bestand is te groot om hier te openen');
+      throw StateError(tr('Bestand is te groot om hier te openen'));
     }
     if (!_encrypted(f)) return f.readAsBytes();
-    if (key == null) throw StateError('Kluis is vergrendeld');
+    if (key == null) throw StateError(tr('Kluis is vergrendeld'));
     final b = BytesBuilder(copy: false);
     await for (final c in VaultCrypto.decryptStream(f, key)) {
       b.add(c);
@@ -39,7 +40,7 @@ class MemoryFiles {
     final sink = part.openWrite();
     try {
       if (_encrypted(f)) {
-        if (key == null) throw StateError('Kluis is vergrendeld');
+        if (key == null) throw StateError(tr('Kluis is vergrendeld'));
         await sink.addStream(
             VaultCrypto.encryptStream(Stream.value(bytes), key));
       } else {

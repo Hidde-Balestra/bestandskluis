@@ -145,6 +145,9 @@ class SystemBridge {
   static Future<void> scanFiles(List<String> paths) =>
       _call('scanBestanden', paths);
 
+  /// Taal van de app ook voor Android-teksten (widget, melding; Android 13+).
+  static Future<void> setLanguage(String lang) => _call('taal', lang);
+
   /// App naar de achtergrond in plaats van afsluiten.
   static Future<void> moveToBack() => _call('naarAchtergrond');
 }

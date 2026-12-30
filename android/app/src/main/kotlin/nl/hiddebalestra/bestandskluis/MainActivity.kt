@@ -46,6 +46,20 @@ class MainActivity : FlutterFragmentActivity(), SensorEventListener {
                     result.success(null)
                 }
                 "biometrieStatus" -> result.success(biometricStatus())
+                // Taal van de app voor Android-teksten (widget, melding).
+                "taal" -> {
+                    val lang = call.arguments as? String ?: "en"
+                    if (Build.VERSION.SDK_INT >= 33) {
+                        try {
+                            val lm = getSystemService(android.app.LocaleManager::class.java)
+                            val wanted = android.os.LocaleList.forLanguageTags(lang)
+                            if (lm.applicationLocales != wanted) lm.applicationLocales = wanted
+                        } catch (_: Throwable) {
+                        }
+                    }
+                    VaultWidget.refresh(this)
+                    result.success(null)
+                }
                 // Galerij (MediaStore) laten bijwerken na wijzigen of verbergen.
                 "scanBestanden" -> {
                     val paths = (call.arguments as? List<*>)?.filterIsInstance<String>()

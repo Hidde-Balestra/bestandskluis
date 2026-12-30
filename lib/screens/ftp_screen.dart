@@ -11,6 +11,7 @@ import '../services/ftp_controller.dart';
 import '../services/storage.dart';
 import '../widgets/dialogs.dart';
 import 'ftp_remote_screen.dart';
+import '../l10n/tr.dart';
 
 class FtpScreen extends StatelessWidget {
   const FtpScreen({super.key});
@@ -22,9 +23,9 @@ class FtpScreen extends StatelessWidget {
       child: Scaffold(
         appBar: AppBar(
           title: const Text('FTP'),
-          bottom: const TabBar(tabs: [
-            Tab(icon: Icon(Icons.dns), text: 'Eigen server'),
-            Tab(icon: Icon(Icons.cloud_outlined), text: 'Verbinden'),
+          bottom: TabBar(tabs: [
+            Tab(icon: Icon(Icons.dns), text: tr('Eigen server')),
+            Tab(icon: Icon(Icons.cloud_outlined), text: tr('Verbinden')),
           ]),
         ),
         body: const TabBarView(children: [_ServerTab(), _ClientTab()]),
@@ -62,7 +63,7 @@ class _ServerTabState extends State<_ServerTab> {
       await ftp.stop();
     } else {
       if (!await Storage.ensurePermission()) {
-        if (mounted) showMessage(context, 'Geen toegang tot de opslag');
+        if (mounted) showMessage(context, tr('Geen toegang tot de opslag'));
         return;
       }
       await _refreshAddresses();
@@ -83,7 +84,7 @@ class _ServerTabState extends State<_ServerTab> {
     final r = await showDialog<String>(
       context: context,
       builder: (ctx) => SimpleDialog(
-        title: const Text('Gedeelde map'),
+        title: Text(tr('Gedeelde map')),
         children: [
           for (final root in roots)
             SimpleDialogOption(
@@ -97,10 +98,10 @@ class _ServerTabState extends State<_ServerTab> {
           SimpleDialogOption(
             onPressed: () async {
               final v = await askText(ctx,
-                  title: 'Pad', initial: current, label: 'Volledig pad');
+                  title: tr('Pad'), initial: current, label: tr('Volledig pad'));
               if (ctx.mounted) Navigator.pop(ctx, v);
             },
-            child: const Text('Ander pad…'),
+            child: Text(tr('Ander pad…')),
           ),
         ],
       ),
@@ -114,17 +115,17 @@ class _ServerTabState extends State<_ServerTab> {
     final v = await showDialog<FtpTls>(
       context: context,
       builder: (ctx) => SimpleDialog(
-        title: const Text('Versleuteling (FTPS)'),
+        title: Text(tr('Versleuteling (FTPS)')),
         children: [
           RadioGroup<FtpTls>(
             groupValue: ftp.config.tls,
             onChanged: (v) => Navigator.pop(ctx, v),
-            child: const Column(children: [
-              RadioListTile(value: FtpTls.off, title: Text('Uit')),
+            child: Column(children: [
+              RadioListTile(value: FtpTls.off, title: Text(tr('Uit'))),
               RadioListTile(
                   value: FtpTls.optional,
-                  title: Text('Als de client erom vraagt')),
-              RadioListTile(value: FtpTls.required, title: Text('Verplicht')),
+                  title: Text(tr('Als de client erom vraagt'))),
+              RadioListTile(value: FtpTls.required, title: Text(tr('Verplicht'))),
             ]),
           ),
         ],
@@ -141,7 +142,7 @@ class _ServerTabState extends State<_ServerTab> {
         builder: (ctx, setState) {
           final link = ftp.link(address, withPassword: withPassword);
           return AlertDialog(
-            title: const Text('Verbinden via QR-code'),
+            title: Text(tr('Verbinden via QR-code')),
             content: SizedBox(
               width: 280,
               child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -152,15 +153,14 @@ class _ServerTabState extends State<_ServerTab> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                    'Scan met de camera van een andere telefoon. Met Bestandskluis '
-                    'daarop wordt meteen verbonden${ftp.identity != null && ftp.config.tls != FtpTls.off ? ' en het certificaat gecontroleerd' : ''}.',
+                    tr('Scan met de camera van een andere telefoon. Met Bestandskluis daarop wordt meteen verbonden{0}.', [ftp.identity != null && ftp.config.tls != FtpTls.off ? ' en het certificaat gecontroleerd' : '']),
                     style: const TextStyle(fontSize: 12)),
                 if (!ftp.config.allowAnonymous)
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: const Text('Wachtwoord in de code'),
-                    subtitle: const Text(
-                        'Iedereen die de code ziet kan dan inloggen',
+                    title: Text(tr('Wachtwoord in de code')),
+                    subtitle: Text(
+                        tr('Iedereen die de code ziet kan dan inloggen'),
                         style: TextStyle(fontSize: 12)),
                     value: withPassword,
                     onChanged: (v) => setState(() => withPassword = v),
@@ -170,7 +170,7 @@ class _ServerTabState extends State<_ServerTab> {
             actions: [
               TextButton(
                   onPressed: () => Navigator.pop(ctx),
-                  child: const Text('Sluiten')),
+                  child: Text(tr('Sluiten'))),
             ],
           );
         },
@@ -203,14 +203,14 @@ class _ServerTabState extends State<_ServerTab> {
                     Expanded(
                       child: Text(
                           running
-                              ? 'Server actief · ${ftp.clientCount} verbonden'
-                              : 'Server gestopt',
+                              ? tr('Server actief · {0} verbonden', [ftp.clientCount])
+                              : tr('Server gestopt'),
                           style: Theme.of(context).textTheme.titleMedium),
                     ),
                     FilledButton.icon(
                       onPressed: _toggle,
                       icon: Icon(running ? Icons.stop : Icons.play_arrow),
-                      label: Text(running ? 'Stoppen' : 'Starten'),
+                      label: Text(running ? tr('Stoppen') : tr('Starten')),
                     ),
                   ]),
                   if (ftp.error != null)
@@ -222,25 +222,25 @@ class _ServerTabState extends State<_ServerTab> {
                   if (running) ...[
                     const SizedBox(height: 12),
                     if (_addresses.isEmpty)
-                      const Text('Geen netwerkadres gevonden. Verbind met wifi.'),
+                      Text(tr('Geen netwerkadres gevonden. Verbind met wifi.')),
                     for (final a in _addresses)
                       _CopyRow(text: ftp.link(a), onQr: () => _showQr(a)),
                     const SizedBox(height: 4),
                     Text(c.allowAnonymous
-                        ? 'Anoniem inloggen toegestaan'
+                        ? tr('Anoniem inloggen toegestaan')
                         : 'Gebruiker: ${c.username}'),
                     if (ftp.identity != null && c.tls != FtpTls.off)
                       Text(
                           c.tls == FtpTls.required
-                              ? 'Alleen versleuteld (FTPS)'
-                              : 'Versleuteld (FTPS) als de client dat ondersteunt',
+                              ? tr('Alleen versleuteld (FTPS)')
+                              : tr('Versleuteld (FTPS) als de client dat ondersteunt'),
                           style: const TextStyle(fontWeight: FontWeight.w600)),
                     if (c.decryptVaults)
-                      const Text(
-                          'Ontgrendelde kluizen worden tijdens de overdracht ontsleuteld.'),
+                      Text(
+                          tr('Ontgrendelde kluizen worden tijdens de overdracht ontsleuteld.')),
                     if (ftp.background)
-                      const Text(
-                          'Blijft draaien op de achtergrond en met het scherm uit.'),
+                      Text(
+                          tr('Blijft draaien op de achtergrond en met het scherm uit.')),
                   ],
                 ],
               ),
@@ -248,19 +248,19 @@ class _ServerTabState extends State<_ServerTab> {
           ),
           ListTile(
             leading: const Icon(Icons.folder_shared),
-            title: const Text('Gedeelde map'),
+            title: Text(tr('Gedeelde map')),
             subtitle: Text(c.rootPath),
             onTap: _pickRoot,
           ),
           ListTile(
             leading: const Icon(Icons.numbers),
-            title: const Text('Poort'),
+            title: Text(tr('Poort')),
             subtitle: Text('${c.port}'),
-            onTap: () => _editText('Poort', '${c.port}', 'Poort (1024–65535)',
+            onTap: () => _editText(tr('Poort'), '${c.port}', tr('Poort (1024–65535)'),
                 (v) {
               final port = int.tryParse(v);
               if (port == null || port < 1024 || port > 65535) {
-                showMessage(context, 'Kies een poort tussen 1024 en 65535');
+                showMessage(context, tr('Kies een poort tussen 1024 en 65535'));
                 return;
               }
               ftp.save(c.copyWith(port: port));
@@ -268,25 +268,25 @@ class _ServerTabState extends State<_ServerTab> {
           ),
           ListTile(
             leading: const Icon(Icons.person),
-            title: const Text('Gebruikersnaam'),
+            title: Text(tr('Gebruikersnaam')),
             subtitle: Text(c.username),
-            onTap: () => _editText('Gebruikersnaam', c.username, 'Gebruikersnaam',
+            onTap: () => _editText(tr('Gebruikersnaam'), c.username, tr('Gebruikersnaam'),
                 (v) => ftp.save(c.copyWith(username: v))),
           ),
           ListTile(
             leading: const Icon(Icons.key),
-            title: const Text('Wachtwoord'),
+            title: Text(tr('Wachtwoord')),
             subtitle: Text(_showPassword ? c.password : '••••••••••'),
-            onTap: () => _editText('Wachtwoord', c.password, 'Wachtwoord',
+            onTap: () => _editText(tr('Wachtwoord'), c.password, tr('Wachtwoord'),
                 (v) => ftp.save(c.copyWith(password: v))),
             trailing: Row(mainAxisSize: MainAxisSize.min, children: [
               IconButton(
-                tooltip: 'Tonen',
+                tooltip: tr('Tonen'),
                 icon: Icon(_showPassword ? Icons.visibility_off : Icons.visibility),
                 onPressed: () => setState(() => _showPassword = !_showPassword),
               ),
               IconButton(
-                tooltip: 'Nieuw wachtwoord',
+                tooltip: tr('Nieuw wachtwoord'),
                 icon: const Icon(Icons.casino_outlined),
                 onPressed: () => ftp.save(
                     c.copyWith(password: FtpController.randomPassword())),
@@ -295,59 +295,55 @@ class _ServerTabState extends State<_ServerTab> {
           ),
           SwitchListTile(
             secondary: const Icon(Icons.enhanced_encryption),
-            title: const Text('Kluizen ontsleuteld delen'),
-            subtitle: const Text(
-                'Bestanden in ontgrendelde kluizen worden tijdens het downloaden '
-                'ontsleuteld en uploads worden versleuteld. Vergrendelde kluizen '
-                'blijven versleuteld.'),
+            title: Text(tr('Kluizen ontsleuteld delen')),
+            subtitle: Text(
+                tr('Bestanden in ontgrendelde kluizen worden tijdens het downloaden ontsleuteld en uploads worden versleuteld. Vergrendelde kluizen blijven versleuteld.')),
             value: c.decryptVaults,
             onChanged: (v) => ftp.save(c.copyWith(decryptVaults: v)),
           ),
           SwitchListTile(
             secondary: const Icon(Icons.visibility_outlined),
-            title: const Text('Alleen-lezen'),
+            title: Text(tr('Alleen-lezen')),
             value: c.readOnly,
             onChanged: (v) => ftp.save(c.copyWith(readOnly: v)),
           ),
           SwitchListTile(
             secondary: const Icon(Icons.public),
-            title: const Text('Anoniem inloggen'),
-            subtitle: const Text('Iedereen op het netwerk kan zonder wachtwoord verbinden'),
+            title: Text(tr('Anoniem inloggen')),
+            subtitle: Text(tr('Iedereen op het netwerk kan zonder wachtwoord verbinden')),
             value: c.allowAnonymous,
             onChanged: (v) => ftp.save(c.copyWith(allowAnonymous: v)),
           ),
           ListTile(
             leading: const Icon(Icons.https_outlined),
-            title: const Text('Versleuteling (FTPS)'),
+            title: Text(tr('Versleuteling (FTPS)')),
             subtitle: Text(switch (c.tls) {
-              FtpTls.off => 'Uit — alles gaat onversleuteld over het netwerk',
+              FtpTls.off => tr('Uit — alles gaat onversleuteld over het netwerk'),
               FtpTls.optional =>
-                'Als de client erom vraagt (aanbevolen; werkt met FileZilla, WinSCP, …)',
-              FtpTls.required => 'Verplicht — clients zonder FTPS kunnen niet verbinden',
+                tr('Als de client erom vraagt (aanbevolen; werkt met FileZilla, WinSCP, …)'),
+              FtpTls.required => tr('Verplicht — clients zonder FTPS kunnen niet verbinden'),
             }),
             onTap: _chooseTls,
           ),
           if (ftp.identity != null && c.tls != FtpTls.off)
             ListTile(
               leading: const Icon(Icons.fingerprint),
-              title: const Text('Certificaat (SHA-256)'),
+              title: Text(tr('Certificaat (SHA-256)')),
               subtitle: SelectableText(ftp.identity!.fingerprint,
                   style: const TextStyle(fontFamily: 'monospace', fontSize: 11)),
             ),
           SwitchListTile(
             secondary: const Icon(Icons.notifications_active_outlined),
-            title: const Text('Op de achtergrond doorlopen'),
-            subtitle: const Text(
-                'De server blijft actief met het scherm uit of in een andere app '
-                '(met een melding). Veeg je de app weg, dan stopt hij.'),
+            title: Text(tr('Op de achtergrond doorlopen')),
+            subtitle: Text(
+                tr('De server blijft actief met het scherm uit of in een andere app (met een melding). Veeg je de app weg, dan stopt hij.')),
             value: ftp.background,
             onChanged: (v) => ftp.save(c, inBackground: v),
           ),
           SwitchListTile(
             secondary: const Icon(Icons.light_mode_outlined),
-            title: const Text('Scherm aan houden'),
-            subtitle: const Text('Alleen nodig als de server op de achtergrond '
-                'toch wordt onderbroken'),
+            title: Text(tr('Scherm aan houden')),
+            subtitle: Text(tr('Alleen nodig als de server op de achtergrond toch wordt onderbroken')),
             value: ftp.keepScreenOn,
             onChanged: (v) => ftp.save(c, wakelock: v),
           ),
@@ -355,15 +351,13 @@ class _ServerTabState extends State<_ServerTab> {
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
             child: Text(
                 c.tls == FtpTls.required
-                    ? 'Alle verbindingen zijn versleuteld.'
-                    : 'Let op: zonder FTPS gaat alles (ook het wachtwoord) '
-                        'onversleuteld over het netwerk. Gebruik dan alleen een '
-                        'vertrouwd (thuis)netwerk.',
+                    ? tr('Alle verbindingen zijn versleuteld.')
+                    : tr('Let op: zonder FTPS gaat alles (ook het wachtwoord) onversleuteld over het netwerk. Gebruik dan alleen een vertrouwd (thuis)netwerk.'),
                 style: const TextStyle(fontSize: 12)),
           ),
           if (ftp.log.isNotEmpty) ...[
             const Divider(height: 32),
-            const ListTile(dense: true, title: Text('Activiteit')),
+            ListTile(dense: true, title: Text(tr('Activiteit'))),
             for (final e in ftp.log.take(50))
               ListTile(
                 dense: true,
@@ -390,16 +384,16 @@ class _CopyRow extends StatelessWidget {
                 style: Theme.of(context).textTheme.titleMedium)),
         if (onQr != null)
           IconButton(
-            tooltip: 'QR-code',
+            tooltip: tr('QR-code'),
             icon: const Icon(Icons.qr_code_2),
             onPressed: onQr,
           ),
         IconButton(
-          tooltip: 'Kopiëren',
+          tooltip: tr('Kopiëren'),
           icon: const Icon(Icons.copy),
           onPressed: () {
             Clipboard.setData(ClipboardData(text: text));
-            showMessage(context, 'Gekopieerd');
+            showMessage(context, tr('Gekopieerd'));
           },
         ),
       ]);
@@ -414,7 +408,7 @@ Future<void> connectAndBrowse(BuildContext context, SavedConnection conn,
   try {
     client = await runWithProgress(
         context,
-        conn.tls ? 'Versleuteld verbinden…' : 'Verbinden…',
+        conn.tls ? tr('Versleuteld verbinden…') : tr('Verbinden…'),
         (_) => services.ftp.connect(conn, password, remember: remember));
   } catch (_) {
     client = null;
@@ -437,13 +431,13 @@ Future<void> connectAndBrowse(BuildContext context, SavedConnection conn,
 Future<void> openFtpLink(BuildContext context, String url) async {
   final parsed = SavedConnection.fromUrl(url);
   if (parsed == null) {
-    showMessage(context, 'Ongeldige FTP-link');
+    showMessage(context, tr('Ongeldige FTP-link'));
     return;
   }
   var (conn, password) = parsed;
   if (password == null && conn.user.isNotEmpty) {
     password = await askPassword(context,
-        title: 'Wachtwoord voor ${conn.user}', message: '${conn.host}:${conn.port}');
+        title: tr('Wachtwoord voor {0}', [conn.user]), message: '${conn.host}:${conn.port}');
     if (password == null || !context.mounted) return;
   }
   await connectAndBrowse(context, conn, password ?? '');
@@ -482,7 +476,7 @@ class _ClientTabState extends State<_ClientTab> {
     final host = _host.text.trim();
     final port = int.tryParse(_port.text.trim()) ?? 21;
     if (host.isEmpty) {
-      showMessage(context, 'Vul een server in');
+      showMessage(context, tr('Vul een server in'));
       return;
     }
     final user = _anonymous ? '' : _user.text.trim();
@@ -521,8 +515,8 @@ class _ClientTabState extends State<_ClientTab> {
                 enableSuggestions: !privateKeyboard,
                 autocorrect: !privateKeyboard,
                 keyboardType: TextInputType.url,
-                decoration: const InputDecoration(
-                    labelText: 'Server', hintText: '192.168.1.10'),
+                decoration: InputDecoration(
+                    labelText: tr('Server'), hintText: '192.168.1.10'),
               ),
             ),
             const SizedBox(width: 12),
@@ -530,22 +524,21 @@ class _ClientTabState extends State<_ClientTab> {
               child: TextField(
                 controller: _port,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Poort'),
+                decoration: InputDecoration(labelText: tr('Poort')),
               ),
             ),
           ]),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
-            title: const Text('Versleuteld (FTPS)'),
-            subtitle: const Text(
-                'Expliciete TLS. Het certificaat wordt bij de eerste verbinding '
-                'onthouden en daarna gecontroleerd.'),
+            title: Text(tr('Versleuteld (FTPS)')),
+            subtitle: Text(
+                tr('Expliciete TLS. Het certificaat wordt bij de eerste verbinding onthouden en daarna gecontroleerd.')),
             value: _tls,
             onChanged: (v) => setState(() => _tls = v),
           ),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
-            title: const Text('Anoniem'),
+            title: Text(tr('Anoniem')),
             value: _anonymous,
             onChanged: (v) => setState(() => _anonymous = v),
           ),
@@ -555,18 +548,18 @@ class _ClientTabState extends State<_ClientTab> {
               enableIMEPersonalizedLearning: !privateKeyboard,
               enableSuggestions: !privateKeyboard,
               autocorrect: !privateKeyboard,
-              decoration: const InputDecoration(labelText: 'Gebruikersnaam'),
+              decoration: InputDecoration(labelText: tr('Gebruikersnaam')),
             ),
             TextField(
               controller: _pass,
               obscureText: true,
-              decoration: const InputDecoration(labelText: 'Wachtwoord'),
+              decoration: InputDecoration(labelText: tr('Wachtwoord')),
               onSubmitted: (_) => _connect(),
             ),
             CheckboxListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text('Wachtwoord onthouden'),
-              subtitle: const Text('Versleuteld bewaard; nodig voor automatische back-ups'),
+              title: Text(tr('Wachtwoord onthouden')),
+              subtitle: Text(tr('Versleuteld bewaard; nodig voor automatische back-ups')),
               value: _remember,
               onChanged: (v) => setState(() => _remember = v ?? false),
             ),
@@ -575,11 +568,11 @@ class _ClientTabState extends State<_ClientTab> {
           FilledButton.icon(
             onPressed: _connect,
             icon: Icon(_tls ? Icons.lock : Icons.login),
-            label: const Text('Verbinden'),
+            label: Text(tr('Verbinden')),
           ),
           if (services.ftp.saved.isNotEmpty) ...[
             const SizedBox(height: 24),
-            Text('Recent', style: Theme.of(context).textTheme.titleSmall),
+            Text(tr('Recent'), style: Theme.of(context).textTheme.titleSmall),
             for (final s in services.ftp.saved)
               ListTile(
                 contentPadding: EdgeInsets.zero,
@@ -587,7 +580,7 @@ class _ClientTabState extends State<_ClientTab> {
                 title: Text('${s.host}:${s.port}'),
                 subtitle: Text([
                   s.user.isEmpty ? 'anoniem' : s.user,
-                  if (s.tls && s.fingerprint != null) 'certificaat onthouden',
+                  if (s.tls && s.fingerprint != null) tr('certificaat onthouden'),
                 ].join(' · ')),
                 onTap: () => _fill(s),
                 trailing: PopupMenuButton<String>(
@@ -597,15 +590,15 @@ class _ClientTabState extends State<_ClientTab> {
                       await services.ftp.resetFingerprint(s);
                       if (context.mounted) {
                         showMessage(context,
-                            'Bij de volgende verbinding wordt het nieuwe certificaat onthouden');
+                            tr('Bij de volgende verbinding wordt het nieuwe certificaat onthouden'));
                       }
                     }
                   },
                   itemBuilder: (_) => [
                     if (s.tls && s.fingerprint != null)
-                      const PopupMenuItem(
-                          value: 'cert', child: Text('Certificaat vergeten')),
-                    const PopupMenuItem(value: 'remove', child: Text('Verwijderen')),
+                      PopupMenuItem(
+                          value: 'cert', child: Text(tr('Certificaat vergeten'))),
+                    PopupMenuItem(value: 'remove', child: Text(tr('Verwijderen'))),
                   ],
                 ),
               ),

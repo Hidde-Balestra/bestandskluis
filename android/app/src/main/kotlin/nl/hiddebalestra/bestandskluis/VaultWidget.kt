@@ -25,7 +25,7 @@ class VaultWidget : AppWidgetProvider() {
             // Sleutels staan alleen in het geheugen van de draaiende app; draait
             // die niet, dan is alles al vergrendeld.
             MainActivity.lockAll("widget")
-            Toast.makeText(context, "Kluizen vergrendeld", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, context.getString(R.string.kluizen_vergrendeld), Toast.LENGTH_SHORT).show()
         }
     }
 

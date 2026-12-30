@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 import '../crypto/vault_crypto.dart';
 import '../crypto/vault_manager.dart';
 import 'ftp_format.dart';
+import '../l10n/tr.dart';
 
 class FtpServerConfig {
   const FtpServerConfig({
@@ -115,18 +116,18 @@ class FtpServer {
     if (_server != null) return;
     final root = Directory(config.rootPath);
     if (!await root.exists()) {
-      throw FileSystemException('Hoofdmap bestaat niet', config.rootPath);
+      throw FileSystemException(tr('Hoofdmap bestaat niet'), config.rootPath);
     }
     _server = await ServerSocket.bind(
         bindAddress ?? InternetAddress.anyIPv4, config.port);
-    _log('Server gestart op poort ${_server!.port}');
+    _log(tr('Server gestart op poort {0}', [_server!.port]));
     _server!.listen((socket) {
       final s = _Session(this, socket);
       _sessions.add(s);
-      _log('Verbonden', s.peer);
+      _log(tr('Verbonden'), s.peer);
       s.run().whenComplete(() {
         _sessions.remove(s);
-        _log('Verbinding verbroken', s.peer);
+        _log(tr('Verbinding verbroken'), s.peer);
       });
     });
   }
@@ -139,7 +140,7 @@ class FtpServer {
       s.close();
     }
     _sessions.clear();
-    if (server != null) _log('Server gestopt');
+    if (server != null) _log(tr('Server gestopt'));
   }
 
   void _log(String msg, [String? client]) {
@@ -243,7 +244,7 @@ class _Session {
   }
 
   Future<void> run() async {
-    _reply(220, 'Bestandskluis FTP-server gereed');
+    _reply(220, tr('Bestandskluis FTP-server gereed'));
     var lines = _lineReader(socket);
     try {
       while (!_closed) {
@@ -264,13 +265,13 @@ class _Session {
         } on _FtpError catch (e) {
           _reply(e.code, e.message);
         } on VaultAuthException {
-          _reply(551, 'Ontsleutelen mislukt');
+          _reply(551, tr('Ontsleutelen mislukt'));
         } on FileSystemException catch (e) {
           _reply(550, e.osError?.message ?? e.message);
         } on SocketException {
-          _reply(426, 'Gegevensverbinding verbroken');
+          _reply(426, tr('Gegevensverbinding verbroken'));
         } on TimeoutException {
-          _reply(425, 'Geen gegevensverbinding');
+          _reply(425, tr('Geen gegevensverbinding'));
         }
       }
     } catch (_) {
@@ -290,15 +291,15 @@ class _Session {
 
   Future<void> _handle(String cmd, String arg) async {
     if (!_loggedIn && !_noLogin.contains(cmd)) {
-      throw _FtpError(530, 'Log eerst in');
+      throw _FtpError(530, tr('Log eerst in'));
     }
     if (server.tlsRequired &&
         !_tlsControl &&
         (cmd == 'USER' || cmd == 'PASS')) {
-      throw _FtpError(530, 'Deze server vereist TLS (FTPS): gebruik AUTH TLS');
+      throw _FtpError(530, tr('Deze server vereist TLS (FTPS): gebruik AUTH TLS'));
     }
     if (cfg.readOnly && _writing.contains(cmd)) {
-      throw _FtpError(550, 'Server is alleen-lezen');
+      throw _FtpError(550, tr('Server is alleen-lezen'));
     }
     if (cmd != 'RNTO' && cmd != 'RNFR') {
       // Een hernoeming moet direct volgen.
@@ -309,11 +310,11 @@ class _Session {
       case 'USER':
         _user = arg;
         _loggedIn = false;
-        _reply(331, 'Wachtwoord vereist');
+        _reply(331, tr('Wachtwoord vereist'));
       case 'PASS':
         await _login(arg);
       case 'QUIT':
-        _reply(221, 'Tot ziens');
+        _reply(221, tr('Tot ziens'));
         await socket.flush();
         close();
       case 'NOOP':
@@ -331,38 +332,38 @@ class _Session {
           'PASV',
           'REST STREAM',
           if (server.tlsAvailable) ...['AUTH TLS', 'PBSZ', 'PROT'],
-        ], 'Einde');
+        ], tr('Einde'));
       case 'OPTS':
         _reply(200, 'OK');
       case 'AUTH':
         await _authTls(arg);
       case 'PBSZ':
-        if (!_tlsControl) throw _FtpError(503, 'Gebruik eerst AUTH TLS');
+        if (!_tlsControl) throw _FtpError(503, tr('Gebruik eerst AUTH TLS'));
         _reply(200, 'PBSZ=0');
       case 'PROT':
         final level = arg.trim().toUpperCase();
         if (level == 'P') {
-          if (!_tlsControl) throw _FtpError(503, 'Gebruik eerst AUTH TLS');
+          if (!_tlsControl) throw _FtpError(503, tr('Gebruik eerst AUTH TLS'));
           _tlsData = true;
-          _reply(200, 'Gegevens worden versleuteld');
+          _reply(200, tr('Gegevens worden versleuteld'));
         } else if (level == 'C') {
           if (server.tlsRequired) {
-            throw _FtpError(534, 'Deze server vereist versleutelde gegevens');
+            throw _FtpError(534, tr('Deze server vereist versleutelde gegevens'));
           }
           _tlsData = false;
-          _reply(200, 'Gegevens onversleuteld');
+          _reply(200, tr('Gegevens onversleuteld'));
         } else {
-          throw _FtpError(504, 'Alleen PROT C of P');
+          throw _FtpError(504, tr('Alleen PROT C of P'));
         }
       case 'HELP':
-        _reply(214, 'Zie RFC 959');
+        _reply(214, tr('Zie RFC 959'));
       case 'TYPE':
       case 'MODE':
       case 'STRU':
         _reply(200, 'OK');
       case 'PWD':
       case 'XPWD':
-        _reply(257, '"${_cwd.replaceAll('"', '""')}" is de huidige map');
+        _reply(257, tr('"{0}" is de huidige map', [_cwd.replaceAll('"', '""')]));
       case 'CWD':
       case 'XCWD':
         await _cwdTo(arg);
@@ -384,18 +385,18 @@ class _Session {
         await _list(cmd, arg);
       case 'MLST':
         final e = await _resolveOrFail(arg.isEmpty ? _cwd : arg);
-        _multi(250, ['Gegevens', mlsxFacts(e.name, e.isDir, e.size, e.modified)],
-            'Einde');
+        _multi(250, [tr('Gegevens'), mlsxFacts(e.name, e.isDir, e.size, e.modified)],
+            tr('Einde'));
       case 'SIZE':
         final e = await _resolveOrFail(arg);
-        if (e.isDir) throw _FtpError(550, 'Is een map');
+        if (e.isDir) throw _FtpError(550, tr('Is een map'));
         _reply(213, '${e.size}');
       case 'MDTM':
         final e = await _resolveOrFail(arg);
         _reply(213, mdtm(e.modified));
       case 'REST':
         _restOffset = int.tryParse(arg) ?? 0;
-        _reply(350, 'Hervatten vanaf $_restOffset');
+        _reply(350, tr('Hervatten vanaf {0}', [_restOffset]));
       case 'RETR':
         await _retr(arg);
       case 'STOR':
@@ -405,10 +406,10 @@ class _Session {
       case 'DELE':
         _real(_abs(arg), markerAllowed: false);
         final e = await _resolveOrFail(arg);
-        if (e.isDir) throw _FtpError(550, 'Is een map');
+        if (e.isDir) throw _FtpError(550, tr('Is een map'));
         await File(e.real).delete();
         server._log('Verwijderd: ${_abs(arg)}', peer);
-        _reply(250, 'Verwijderd');
+        _reply(250, tr('Verwijderd'));
       case 'MKD':
       case 'XMKD':
         final vp = _abs(arg);
@@ -416,25 +417,25 @@ class _Session {
         await Directory(
                 p.join(parent, _newFolderName(parent, p.posix.basename(vp))))
             .create();
-        _reply(257, '"$vp" aangemaakt');
+        _reply(257, tr('"{0}" aangemaakt', [vp]));
       case 'RMD':
       case 'XRMD':
         final e = await _resolveOrFail(arg);
-        if (!e.isDir) throw _FtpError(550, 'Geen map');
-        if (_abs(arg) == '/') throw _FtpError(550, 'Niet toegestaan');
+        if (!e.isDir) throw _FtpError(550, tr('Geen map'));
+        if (_abs(arg) == '/') throw _FtpError(550, tr('Niet toegestaan'));
         await Directory(e.real).delete();
-        _reply(250, 'Map verwijderd');
+        _reply(250, tr('Map verwijderd'));
       case 'RNFR':
         _real(_abs(arg), markerAllowed: false);
         await _resolveOrFail(arg);
         _renameFrom = _abs(arg);
-        _reply(350, 'Geef de nieuwe naam');
+        _reply(350, tr('Geef de nieuwe naam'));
       case 'RNTO':
         await _rename(arg);
       case 'ABOR':
-        _reply(226, 'Afgebroken');
+        _reply(226, tr('Afgebroken'));
       default:
-        _reply(502, 'Opdracht niet ondersteund');
+        _reply(502, tr('Opdracht niet ondersteund'));
     }
   }
 
@@ -442,13 +443,13 @@ class _Session {
     final ctx = server.securityContext;
     final kind = arg.trim().toUpperCase();
     if (!server.tlsAvailable || ctx == null) {
-      throw _FtpError(502, 'TLS is uitgeschakeld');
+      throw _FtpError(502, tr('TLS is uitgeschakeld'));
     }
     if (kind != 'TLS' && kind != 'SSL' && kind != 'TLS-C') {
-      throw _FtpError(504, 'Gebruik AUTH TLS');
+      throw _FtpError(504, tr('Gebruik AUTH TLS'));
     }
-    if (_tlsControl) throw _FtpError(503, 'Al versleuteld');
-    _reply(234, 'Start TLS');
+    if (_tlsControl) throw _FtpError(503, tr('Al versleuteld'));
+    _reply(234, tr('Start TLS'));
     await socket.flush();
     final secure = await SecureSocket.secureServer(socket, ctx)
         .timeout(const Duration(seconds: 20));
@@ -456,7 +457,7 @@ class _Session {
     _swapLines = _lineReader(secure);
     // Na AUTH opnieuw inloggen (RFC 4217).
     _loggedIn = false;
-    server._log('TLS gestart', peer);
+    server._log(tr('TLS gestart'), peer);
   }
 
   Future<void> _login(String pass) async {
@@ -470,14 +471,14 @@ class _Session {
     if (ok) {
       _loggedIn = true;
       _failedLogins = 0;
-      server._log('Ingelogd als $user', peer);
-      _reply(230, 'Ingelogd');
+      server._log(tr('Ingelogd als {0}', [user]), peer);
+      _reply(230, tr('Ingelogd'));
       return;
     }
     _failedLogins++;
-    server._log('Mislukte inlogpoging ($user)', peer);
+    server._log(tr('Mislukte inlogpoging ({0})', [user]), peer);
     await Future<void>.delayed(const Duration(seconds: 1));
-    _reply(530, 'Inloggen mislukt');
+    _reply(530, tr('Inloggen mislukt'));
     if (_failedLogins >= 5) close();
   }
 
@@ -515,11 +516,11 @@ class _Session {
     if (segs.any((s) => s.contains('\\')) ||
         (m >= 0 &&
             (m != segs.length - 1 || !markerAllowed || !_mayTouchMarker))) {
-      throw _FtpError(550, 'Niet toegestaan');
+      throw _FtpError(550, tr('Niet toegestaan'));
     }
     final raw = p.normalize(p.joinAll([root, ...segs]));
     if (raw != root && !p.isWithin(root, raw)) {
-      throw _FtpError(550, 'Niet toegestaan');
+      throw _FtpError(550, tr('Niet toegestaan'));
     }
     // In een ontgrendelde kluis met versleutelde mapnamen: leesbare namen
     // omzetten naar de namen op schijf (bestaande mappen).
@@ -594,7 +595,7 @@ class _Session {
 
   Future<_Entry> _resolveOrFail(String arg) async {
     final e = await _resolve(arg);
-    if (e == null) throw _FtpError(550, 'Bestand of map niet gevonden');
+    if (e == null) throw _FtpError(550, tr('Bestand of map niet gevonden'));
     return e;
   }
 
@@ -643,9 +644,9 @@ class _Session {
 
   Future<void> _cwdTo(String arg) async {
     final e = await _resolve(arg);
-    if (e == null || !e.isDir) throw _FtpError(550, 'Map niet gevonden');
+    if (e == null || !e.isDir) throw _FtpError(550, tr('Map niet gevonden'));
     _cwd = _abs(arg);
-    _reply(250, 'Map gewijzigd naar $_cwd');
+    _reply(250, tr('Map gewijzigd naar {0}', [_cwd]));
   }
 
   // --- Gegevensverbinding ---------------------------------------------------
@@ -675,7 +676,7 @@ class _Session {
     });
     _pendingData = completer.future;
     if (extended) {
-      _reply(229, 'Passieve modus (|||${srv.port}|)');
+      _reply(229, tr('Passieve modus (|||{0}|)', [srv.port]));
     } else {
       var ip = local.address;
       if (local.type == InternetAddressType.IPv6) {
@@ -683,19 +684,19 @@ class _Session {
         ip = ip.split(':').last;
       }
       final h = ip.replaceAll('.', ',');
-      _reply(227, 'Passieve modus ($h,${srv.port >> 8},${srv.port & 0xFF})');
+      _reply(227, tr('Passieve modus ({0},{1},{2})', [h, srv.port >> 8, srv.port & 0xFF]));
     }
   }
 
   void _port(String arg) {
     final parts = arg.split(',').map((s) => int.tryParse(s.trim())).toList();
     if (parts.length != 6 || parts.any((n) => n == null || n < 0 || n > 255)) {
-      throw _FtpError(501, 'Ongeldig PORT-argument');
+      throw _FtpError(501, tr('Ongeldig PORT-argument'));
     }
     final host = InternetAddress(parts.take(4).join('.'));
     // Bescherming tegen "FTP bounce": alleen naar de client zelf.
     if (host.address != socket.remoteAddress.address.split(':').last) {
-      throw _FtpError(504, 'Alleen verbinding naar eigen adres toegestaan');
+      throw _FtpError(504, tr('Alleen verbinding naar eigen adres toegestaan'));
     }
     _passive?.close();
     _passive = null;
@@ -714,7 +715,7 @@ class _Session {
           .timeout(const Duration(seconds: 20));
     } catch (_) {
       raw.destroy();
-      throw _FtpError(425, 'TLS op de gegevensverbinding mislukt');
+      throw _FtpError(425, tr('TLS op de gegevensverbinding mislukt'));
     }
   }
 
@@ -731,12 +732,12 @@ class _Session {
       return Socket.connect(_activeHost, _activePort!,
           timeout: const Duration(seconds: 15));
     }
-    throw _FtpError(425, 'Gebruik eerst PASV of PORT');
+    throw _FtpError(425, tr('Gebruik eerst PASV of PORT'));
   }
 
   void _checkDataProtection() {
     if (server.tlsRequired && !_tlsData) {
-      throw _FtpError(521, 'Deze server vereist PROT P');
+      throw _FtpError(521, tr('Deze server vereist PROT P'));
     }
   }
 
@@ -751,7 +752,7 @@ class _Session {
     final e = await _resolve(target.isEmpty ? _cwd : target);
     if (e == null) {
       _pendingData = null;
-      throw _FtpError(550, 'Map niet gevonden');
+      throw _FtpError(550, tr('Map niet gevonden'));
     }
     final entries = e.isDir ? await _listDir(e.real) : [e];
     final now = DateTime.now();
@@ -766,13 +767,13 @@ class _Session {
           text.write('${unixListLine(x.name, x.isDir, x.size, x.modified, now)}\r\n');
       }
     }
-    _reply(150, 'Lijst wordt verstuurd');
+    _reply(150, tr('Lijst wordt verstuurd'));
     final data = await _openData();
     data.add(utf8.encode(text.toString()));
     await data.flush();
     await data.close();
     data.destroy();
-    _reply(226, 'Lijst verstuurd');
+    _reply(226, tr('Lijst verstuurd'));
   }
 
   Future<void> _retr(String arg) async {
@@ -781,12 +782,12 @@ class _Session {
     final e = await _resolve(arg);
     if (e == null || e.isDir) {
       _pendingData = null;
-      throw _FtpError(550, 'Bestand niet gevonden');
+      throw _FtpError(550, tr('Bestand niet gevonden'));
     }
     final Stream<List<int>> source = e.decrypt
         ? VaultCrypto.decryptStream(File(e.real), e.key!, start: offset)
         : File(e.real).openRead(offset);
-    _reply(150, 'Bestand wordt verstuurd (${e.size} bytes)');
+    _reply(150, tr('Bestand wordt verstuurd ({0} bytes)', [e.size]));
     final data = await _openData();
     try {
       await data.addStream(source);
@@ -798,19 +799,19 @@ class _Session {
     server._log(
         '${e.decrypt ? 'Ontsleuteld gedownload' : 'Gedownload'}: ${_abs(arg)}',
         peer);
-    _reply(226, 'Overdracht voltooid');
+    _reply(226, tr('Overdracht voltooid'));
   }
 
   Future<void> _stor(String arg, {required bool append}) async {
     final offset = _restOffset;
     _restOffset = 0;
     final vp = _abs(arg);
-    if (vp == '/') throw _FtpError(553, 'Ongeldige naam');
+    if (vp == '/') throw _FtpError(553, tr('Ongeldige naam'));
     final real = _real(vp);
     final dir = p.dirname(real);
     if (!await Directory(dir).exists()) {
       _pendingData = null;
-      throw _FtpError(553, 'Doelmap bestaat niet');
+      throw _FtpError(553, tr('Doelmap bestaat niet'));
     }
     final vaultRoot = server.vaults.vaultRootFor(dir);
     final name = p.basename(real);
@@ -823,11 +824,11 @@ class _Session {
       key = server.vaults.keyFor(vaultRoot);
       if (key == null) {
         _pendingData = null;
-        throw _FtpError(550, 'Kluis is vergrendeld; ontgrendel hem eerst in de app');
+        throw _FtpError(550, tr('Kluis is vergrendeld; ontgrendel hem eerst in de app'));
       }
       if (append || offset > 0) {
         _pendingData = null;
-        throw _FtpError(504, 'Hervatten/toevoegen kan niet in een kluis');
+        throw _FtpError(504, tr('Hervatten/toevoegen kan niet in een kluis'));
       }
     }
 
@@ -841,7 +842,7 @@ class _Session {
       throw _FtpError(553, e.message);
     }
     final part = File('$target.part');
-    _reply(150, 'Klaar om te ontvangen');
+    _reply(150, tr('Klaar om te ontvangen'));
     final data = await _openData();
     try {
       if (key != null) {
@@ -869,13 +870,13 @@ class _Session {
       data.destroy();
     }
     server._log('${key != null ? 'Versleuteld geüpload' : 'Geüpload'}: $vp', peer);
-    _reply(226, 'Ontvangen');
+    _reply(226, tr('Ontvangen'));
   }
 
   Future<void> _rename(String arg) async {
     final fromVp = _renameFrom;
     _renameFrom = null;
-    if (fromVp == null) throw _FtpError(503, 'Gebruik eerst RNFR');
+    if (fromVp == null) throw _FtpError(503, tr('Gebruik eerst RNFR'));
     final from = await _resolveOrFail(fromVp);
     final toVp = _abs(arg);
     final toReal = _real(toVp, markerAllowed: false);
@@ -883,7 +884,7 @@ class _Session {
     final dstRoot = server.vaults.vaultRootFor(p.dirname(toReal));
     if (srcRoot != dstRoot) {
       throw _FtpError(
-          553, 'Verplaatsen in of uit een kluis kan niet via FTP; gebruik de app');
+          553, tr('Verplaatsen in of uit een kluis kan niet via FTP; gebruik de app'));
     }
     final String dest;
     try {
@@ -898,13 +899,13 @@ class _Session {
       throw _FtpError(553, e.message);
     }
     if (await FileSystemEntity.type(dest) != FileSystemEntityType.notFound) {
-      throw _FtpError(553, 'Doel bestaat al');
+      throw _FtpError(553, tr('Doel bestaat al'));
     }
     if (from.isDir) {
       await Directory(from.real).rename(dest);
     } else {
       await File(from.real).rename(dest);
     }
-    _reply(250, 'Hernoemd');
+    _reply(250, tr('Hernoemd'));
   }
 }
